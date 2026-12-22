@@ -1,6 +1,9 @@
 package io.github.muhammad1502.launcher
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.os.Bundle
 import android.os.Handler
@@ -22,28 +25,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class HomeActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("home", MODE_PRIVATE) }
     private var layout by mutableStateOf(Layout())
+    private val stale = mutableSetOf<String>()
     private val reload = Channel<Unit>(Channel.CONFLATED)
     private var home: HomeState? = null
 
     private val packages = object : LauncherApps.Callback() {
-        override fun onPackageRemoved(name: String, user: UserHandle) = changed()
-        override fun onPackageAdded(name: String, user: UserHandle) = changed()
-        override fun onPackageChanged(name: String, user: UserHandle) = changed()
-        override fun onPackagesAvailable(names: Array<String>, user: UserHandle, replacing: Boolean) = changed()
-        override fun onPackagesUnavailable(names: Array<String>, user: UserHandle, replacing: Boolean) = changed()
-        private fun changed() { reload.trySend(Unit) }
+        override fun onPackageRemoved(name: String, user: UserHandle) = changed(name)
+        override fun onPackageAdded(name: String, user: UserHandle) = changed(name)
+        override fun onPackageChanged(name: String, user: UserHandle) = changed(name)
+        override fun onPackagesAvailable(names: Array<String>, user: UserHandle, replacing: Boolean) = changed(*names)
+        override fun onPackagesUnavailable(names: Array<String>, user: UserHandle, replacing: Boolean) = changed(*names)
+        private fun changed(vararg names: String) { stale += names; reload.trySend(Unit) }
+    }
+
+    private val profiles = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { reload.trySend(Unit) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,8 +62,18 @@ class HomeActivity : ComponentActivity() {
         val clear = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(clear, clear)
         window.isNavigationBarContrastEnforced = false
-        prefs.getString("layout", null)?.let { layout = Layout.fromJson(it) }
+        prefs.getString("layout", null)?.let { text ->
+            // A home app that crashes on start locks the phone's owner out, so a bad layout is set aside, not fatal.
+            runCatching { Layout.fromJson(text) }.onSuccess { layout = it }
+                .onFailure { prefs.edit().putString("layout.bad", text).apply() }
+        }
         getSystemService(LauncherApps::class.java).registerCallback(packages, Handler(Looper.getMainLooper()))
+        registerReceiver(profiles, IntentFilter().apply {
+            addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
+            addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
+        })
 
         setContent {
             val scope = rememberCoroutineScope()
@@ -65,28 +86,35 @@ class HomeActivity : ComponentActivity() {
                 launch { state.wallpaper = withContext(Dispatchers.IO) { loadWallpaper(this@HomeActivity) } }
                 reload.trySend(Unit)
                 for (request in reload) {
-                    val apps = withContext(Dispatchers.Default) { loadApps(this@HomeActivity, (62 * resources.displayMetrics.density).toInt()) }
+                    val changed = stale.toSet()
+                    stale.clear()
+                    val keep = state.apps.filterValues { it.info.componentName.packageName !in changed }
+                    val apps = withContext(Dispatchers.Default) { loadApps(this@HomeActivity, (Style.Icon.value * resources.displayMetrics.density).toInt(), keep) }
+                    snapshotFlow { state.dragged }.first { it == null } // never move icons under a finger
                     state.apps = apps.associateBy { it.key }
                     val first = layout.known.isEmpty()
                     var next = layout.reconcile(apps.map { it.key })
                     if (first) next = next.withDefaultDock(apps)
                     if (next != layout) save(next)
+                    if (!state.editing) state.dropEmptyPages()
                 }
             }
             LifecycleResumeEffect(Unit) {
                 state.returned()
                 onPauseOrDispose {}
             }
+            var alsoLock by rememberSaveable { mutableStateOf(false) }
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
                 if (uri != null) scope.launch {
-                    runCatching { withContext(Dispatchers.IO) { saveWallpaper(this@HomeActivity, uri) } }
-                        .onSuccess { state.wallpaper = it }
-                        .onFailure { Toast.makeText(this@HomeActivity, "Can't use that picture", Toast.LENGTH_SHORT).show() }
+                    runCatching {
+                        state.wallpaper = withContext(Dispatchers.IO) { saveWallpaper(this@HomeActivity, uri) }
+                        if (alsoLock) withContext(Dispatchers.IO) { setLockWallpaper(this@HomeActivity, uri) }
+                    }.onFailure { Toast.makeText(this@HomeActivity, "Can't use that picture", Toast.LENGTH_SHORT).show() }
                 }
             }
             // Always on: Back must never leave Home.
             BackHandler { state.closeTop() }
-            HomeScreen(state) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            HomeScreen(state) { alsoLock = it; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         }
     }
 
@@ -120,5 +148,6 @@ class HomeActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         getSystemService(LauncherApps::class.java).unregisterCallback(packages)
+        unregisterReceiver(profiles)
     }
 }

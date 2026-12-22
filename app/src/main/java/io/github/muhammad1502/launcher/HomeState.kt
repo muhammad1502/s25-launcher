@@ -19,25 +19,27 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** Where everything sits, in pixels. Drawing and hit testing both read this, so they cannot disagree. */
 class Geometry(val width: Float, val height: Float, top: Float, bottom: Float, val density: Float) {
     private fun dp(value: Int) = value * density
-    val icon = dp(62)
-    private val side = dp(14)
+    val icon = Style.Icon.value * density
+    val side = Style.Edge.value * density
     val cellWidth = (width - 2 * side) / COLUMNS
-    val dockHeight = icon + dp(28)
+    val dockHeight = icon + dp(32)
     val dockTop = height - bottom - dp(8) - dockHeight
-    val pillHeight = dp(32)
+    val pillHeight = Style.Pill.value * density
     val pillTop = dockTop - dp(12) - pillHeight
-    private val gridTop = top + dp(14)
-    val cellHeight = (pillTop - dp(6) - gridTop) / ROWS
-    val folderSide = width - 2 * dp(36)
-    val folderPadding = dp(18)
+    private val gridTop = top + dp(16)
+    val cellHeight = (pillTop - dp(8) - gridTop) / ROWS
+    val folderSide = width - 2 * dp(32)
+    val folderPadding = dp(16)
     val folderTop = (height - folderSide) / 2 - dp(20)
     val folderCell = (folderSide - 2 * folderPadding) / FOLDER_COLUMNS
 
@@ -67,7 +69,8 @@ class Geometry(val width: Float, val height: Float, top: Float, bottom: Float, v
 const val FOLDER_COLUMNS = 3
 const val FOLDER_PAGE = FOLDER_COLUMNS * FOLDER_COLUMNS
 
-class Menu(val item: Item, val center: Offset)
+/** The menu of [item], or the wallpaper choices when there is none. */
+class Menu(val item: Item?, val center: Offset)
 
 /** What a carried icon would do if it stayed where it is. */
 sealed interface Hover {
@@ -123,34 +126,38 @@ class HomeState(
     var mergeTarget by mutableStateOf<String?>(null)
         private set
     private var settling: Job? = null
+    /** From the finger to the icon's center, so the icon stays where it was grabbed. */
+    private var grab = Offset.Zero
+    /** The layout when the carry began. Each hover starts from it, so pages only passed through end up unchanged. */
+    private var base = Layout()
 
     // ---- opening and closing things ----
 
-    fun openMenu(item: Item, center: Offset) {
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    fun openMenu(item: Item?, center: Offset) {
+        if (item != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         menu = Menu(item, center)
-        scope.launch { menuProgress.animateTo(1f, Motion.bouncy()) }
+        scope.launch { menuProgress.animateTo(1f, Motion.open()) }
     }
 
     fun closeMenu() {
-        scope.launch { menuProgress.animateTo(0f, Motion.apple(.3f, 0f)); menu = null }
+        scope.launch { menuProgress.animateTo(0f, Motion.close()); menu = null }
     }
 
     fun openFolder(id: String) {
         folder = id
         folderPage = 0
-        scope.launch { folderProgress.animateTo(1f, Motion.snappy()) }
+        scope.launch { folderProgress.animateTo(1f, Motion.open()) }
     }
 
     fun closeFolder() {
-        scope.launch { folderProgress.animateTo(0f, Motion.apple(.4f, 0f)); folder = null }
+        scope.launch { folderProgress.animateTo(0f, Motion.close()); folder = null }
     }
 
     fun pullSearch(progress: Float) { scope.launch { searchProgress.snapTo(progress) } }
 
     fun settleSearch(open: Boolean, velocity: Float = 0f) {
         searching = open
-        scope.launch { searchProgress.animateTo(if (open) 1f else 0f, Motion.smooth(), velocity) }
+        scope.launch { searchProgress.animateTo(if (open) 1f else 0f, if (open) Motion.open() else Motion.close(), velocity) }
     }
 
     fun edit() {
@@ -160,7 +167,15 @@ class HomeState(
 
     fun doneEditing() {
         editing = false
+        dropEmptyPages()
+    }
+
+    /** Removes empty pages and keeps showing the page that was showing. */
+    fun dropEmptyPages() {
+        val gone = layout().pages.take(pager.currentPage).count { it.isEmpty() }
+        val page = pager.currentPage - gone
         setLayout(layout().withoutEmptyPages())
+        if (gone > 0) pager.requestScrollToPage(page.coerceIn(0, layout().pages.lastIndex))
     }
 
     /** Back and Home both peel off the top layer; returns false when there was nothing to close. */
@@ -180,15 +195,20 @@ class HomeState(
     }
 
     fun left() { scope.launch { away.snapTo(1f) } }
-    fun returned() { scope.launch { away.animateTo(0f, Motion.snappy()) } }
+    fun returned() { scope.launch { away.animateTo(0f, Motion.bouncy(Motion.FINE)) } }
 
     fun launch(app: App, center: Offset) {
+        if (away.isRunning && away.targetValue == 1f) return // a second tap while the first app is opening
         val half = geometry.icon / 2
         val from = Rect((center.x - half).toInt(), (center.y - half).toInt(), (center.x + half).toInt(), (center.y + half).toInt())
         val options = ActivityOptions.makeScaleUpAnimation(view, from.left, from.top, from.width(), from.height())
         try {
             launcherApps.startMainActivity(app.info.componentName, app.info.user, from, options.toBundle())
-            scope.launch { away.animateTo(1f, Motion.smooth()) }
+            scope.launch {
+                away.animateTo(1f, Motion.apple(.34f, 0f, Motion.FINE)) // the system's own opening animation lasts 336 ms
+                delay(500)
+                if (view.hasWindowFocus()) returned() // nothing opened
+            }
         } catch (e: RuntimeException) { // uninstalled a moment ago, or its profile is locked
             Toast.makeText(context, "Can't open ${app.label}", Toast.LENGTH_SHORT).show()
         }
@@ -201,8 +221,11 @@ class HomeState(
     fun remove(item: Item) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         // Taking a folder apart puts its apps back on Home rather than losing them.
-        if (item is FolderItem) setLayout(item.apps.fold(layout().remove(item.id)) { l, key -> l.append(AppItem(key)) })
-        else setLayout(layout().removeApp(item.id))
+        if (item is FolderItem) {
+            val now = layout().folder(item.id) ?: return
+            setLayout(now.apps.fold(layout().remove(item.id)) { l, key -> l.append(AppItem(key)) })
+        } else setLayout(layout().removeApp(item.id))
+        if (!editing) dropEmptyPages()
         if (folder != null && layout().folder(folder) == null) closeFolder()
     }
 
@@ -214,41 +237,43 @@ class HomeState(
 
     private val folderOpen get() = folder != null && folderProgress.targetValue == 1f
 
-    val canCarry get() = menu == null && !searching && searchProgress.value == 0f && dragged == null
+    val canCarry get() = menu == null && !searching && searchProgress.value == 0f
 
     fun itemAt(at: Offset): Pair<Item, Offset>? {
         val slots: List<Pair<Item, Offset>> = when {
             folderOpen -> layout().folder(folder)?.apps.orEmpty().drop(folderPage * FOLDER_PAGE).take(FOLDER_PAGE)
                 .mapIndexed { i, key -> AppItem(key) to geometry.folderCell(i) }
             at.y >= geometry.dockTop -> layout().dock.let { d -> d.mapIndexed { i, item -> item to geometry.dockCell(i, d.size) } }
-            else -> layout().pages[pager.currentPage].mapIndexed { i, item -> item to geometry.pageCell(i) }
+            else -> layout().pages.getOrNull(pager.currentPage).orEmpty().mapIndexed { i, item -> item to geometry.pageCell(i) }
         }
         val reach = geometry.icon * .62f
         return slots.find { (_, c) -> at.x in c.x - reach..c.x + reach && at.y in c.y - reach..c.y + reach * 1.4f }
     }
 
-    fun longPress(at: Offset) {
-        val hit = itemAt(at)
+    fun longPress(hit: Pair<Item, Offset>?, at: Offset) {
+        settling?.cancel()
+        dragged = null
         when {
             hit == null -> if (!folderOpen) edit()
-            editing -> pickUp(hit.first, at)
+            editing -> pickUp(hit.first, at, hit.second)
             else -> openMenu(hit.first, hit.second)
         }
     }
 
-    fun pickUp(item: Item, at: Offset) {
-        settling?.cancel()
+    fun pickUp(item: Item, at: Offset, center: Offset) {
         if (menu != null) closeMenu()
         haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         editing = true
         dragged = item
-        dragAt = at
+        grab = center - at
+        dragAt = center
+        base = layout()
         scope.launch { lift.animateTo(1f, Motion.bouncy()) }
     }
 
     fun dragTo(at: Offset) {
         val item = dragged ?: return
-        dragAt = at
+        dragAt = at + grab
         val next = hoverAt(item, at)
         if (next != hover) { hover = next; mergeTarget = null }
     }
@@ -260,7 +285,7 @@ class HomeState(
         if (at.x < edge && pager.currentPage > 0) return Hover.Turn(-1)
         if (at.x > g.width - edge && (pager.currentPage < pager.pageCount - 1 || layout().pages.last().any { it.id != item.id })) return Hover.Turn(1)
         val inDock = at.y > g.dockTop
-        val list = if (inDock) layout().dock else layout().pages[pager.currentPage]
+        val list = if (inDock) layout().dock else layout().pages.getOrNull(pager.currentPage).orEmpty()
         val index = if (inDock) list.indices.minByOrNull { kotlin.math.abs(g.dockCell(it, list.size).x - at.x) } ?: 0 else g.pageIndex(at)
         val there = list.getOrNull(index)
         if (there?.id == item.id) return null
@@ -280,9 +305,12 @@ class HomeState(
         else -> 120L
     }
 
+    /** [base], but never with fewer pages than are showing. */
+    private fun carryBase() = base.copy(pages = base.pages + List((layout().pages.size - base.pages.size).coerceAtLeast(0)) { emptyList() })
+
     fun applyHover(target: Hover) {
         val item = dragged ?: return
-        val current = layout()
+        val current = carryBase()
         val page = pager.currentPage
         when (target) {
             is Hover.Merge -> { mergeTarget = target.id; haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); return }
@@ -299,19 +327,21 @@ class HomeState(
         hoverTick++
     }
 
-    fun drop() {
+    fun drop(velocity: Velocity) {
         val item = dragged ?: return
         val target = mergeTarget
         hover = null
         mergeTarget = null
         if (target != null) {
             val name = categoryName(context, apps[target])
-            setLayout(layout().merge(item.id, target, "folder-${UUID.randomUUID()}", name))
+            setLayout(carryBase().removeApp(item.id).merge(item.id, target, "folder-${UUID.randomUUID()}", name))
         }
         val rest = restingPlace(target ?: item.id, item.id)
         settling = scope.launch {
-            launch { lift.animateTo(0f, Motion.snappy()) }
-            if (rest != null) animate(Offset.VectorConverter, dragAt, rest, animationSpec = Motion.snappy()) { value, _ -> dragAt = value }
+            launch { lift.animateTo(0f, Motion.bouncy()) }
+            val limit = 3000 * geometry.density
+            val thrown = Offset(velocity.x.coerceIn(-limit, limit), velocity.y.coerceIn(-limit, limit))
+            if (rest != null) animate(Offset.VectorConverter, dragAt, rest, thrown, Motion.snappy(Offset(.5f, .5f))) { value, _ -> dragAt = value }
             dragged = null
         }
         haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)

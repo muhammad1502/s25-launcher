@@ -10,6 +10,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sign
@@ -20,47 +23,71 @@ import kotlin.math.sign
  * Compose drops these to nothing when "Remove animations" is on in the phone's settings.
  */
 object Motion {
-    fun <T> apple(duration: Float, bounce: Float): SpringSpec<T> =
-        (2 * PI.toFloat() / duration).let { spring(dampingRatio = 1 - bounce, stiffness = it * it) }
+    /** [threshold] is how close counts as arrived. Compose's default is 1%, a visible jump on a large panel. */
+    fun <T> apple(duration: Float, bounce: Float, threshold: T? = null): SpringSpec<T> =
+        (2 * PI.toFloat() / duration).let { spring(dampingRatio = 1 - bounce, stiffness = it * it, threshold) }
 
     /** Animation.smooth */
-    fun <T> smooth() = apple<T>(.5f, 0f)
+    fun <T> smooth(threshold: T? = null) = apple(.5f, 0f, threshold)
     /** Animation.snappy */
-    fun <T> snappy() = apple<T>(.5f, .15f)
+    fun <T> snappy(threshold: T? = null) = apple(.5f, .15f, threshold)
     /** Animation.bouncy */
-    fun <T> bouncy() = apple<T>(.5f, .3f)
+    fun <T> bouncy(threshold: T? = null) = apple(.5f, .3f, threshold)
+    /** Panels: everything opens with this one and closes with [close]. */
+    fun open() = apple(.5f, .25f, FINE)
+    fun close() = apple(.4f, 0f, FINE)
     /** Animation.interactiveSpring: response 0.15, damping fraction 0.86 */
     fun <T> interactive() = apple<T>(.15f, .14f)
 
     /** UILongPressGestureRecognizer.minimumPressDuration */
     const val LONG_PRESS_MS = 500L
+    /** Apple publishes no number for this one; 280 ms is within the range of careful recreations. */
     const val JIGGLE_MS = 280
+    /** Threshold for 0..1 progress that drives something as large as the screen. */
+    const val FINE = .001f
 }
 
 /** How far content follows a finger that has pulled it [x] past its end, as UIScrollView does it. */
 fun rubberBand(x: Float, size: Float) = (1 - 1 / (abs(x) * .55f / size + 1)) * size * sign(x)
 
-/** Replaces Android's overscroll stretch with a rubber band that springs back. */
-class RubberBand(private val size: () -> Float) : NestedScrollConnection {
+/** Replaces Android's overscroll stretch with a rubber band that springs back, and that a finger can catch mid-bounce. */
+class RubberBand(private val vertical: Boolean = false, private val size: () -> Float) : NestedScrollConnection {
     private var pull by mutableFloatStateOf(0f)
+    private var back: Job? = null
     val offset get() = rubberBand(pull, size())
 
+    private fun Offset.along() = if (vertical) y else x
+    private fun along(value: Float) = if (vertical) Offset(0f, value) else Offset(value, 0f)
+
+    private suspend fun release(velocity: Float) = coroutineScope {
+        back = launch { animate(pull, 0f, velocity, Motion.smooth(.5f)) { value, _ -> pull = value } }
+    }
+
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (pull == 0f || sign(available.x) == sign(pull)) return Offset.Zero
-        val used = if (abs(available.x) > abs(pull)) -pull else available.x
+        if (source == NestedScrollSource.UserInput) back?.cancel()
+        val move = available.along()
+        if (pull == 0f || move == 0f || sign(move) == sign(pull)) return Offset.Zero
+        val used = if (abs(move) > abs(pull)) -pull else move
         pull += used
-        return Offset(used, 0f)
+        return along(used)
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput || available.x == 0f) return Offset.Zero
-        pull += available.x
-        return Offset(available.x, 0f)
+        if (source != NestedScrollSource.UserInput || available.along() == 0f) return Offset.Zero
+        pull += available.along()
+        return along(available.along())
     }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (pull == 0f) return Velocity.Zero
-        animate(pull, 0f, available.x, Motion.smooth()) { value, _ -> pull = value }
+        release(if (vertical) available.y else available.x)
+        return available
+    }
+
+    /** A flick that runs into the end of a list bounces off it. Pages always stop on a page, so they have nothing left over. */
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        if (!vertical || available.y == 0f) return Velocity.Zero
+        release(available.y)
         return available
     }
 }

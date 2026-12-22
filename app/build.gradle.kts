@@ -28,6 +28,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.activity:activity-compose:1.13.1")
     implementation("io.github.kyant0:backdrop:2.0.2")
+    implementation("io.github.kyant0:shapes:1.2.1") // backdrop's own corners
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213")
 }

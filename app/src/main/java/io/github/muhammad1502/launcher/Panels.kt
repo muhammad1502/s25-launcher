@@ -1,7 +1,6 @@
 package io.github.muhammad1502.launcher
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,19 +17,19 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -45,18 +44,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 
@@ -80,10 +79,10 @@ fun FolderPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
     val focus = LocalFocusManager.current
     BasicTextField(
         name, { name = it; state.rename(folder.id, it) },
-        Modifier.offset(y = top - 64.dp).fillMaxWidth().padding(horizontal = 36.dp).graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+        Modifier.offset(y = top - 64.dp).fillMaxWidth().padding(horizontal = 32.dp).graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
             .semantics { contentDescription = "Folder name" },
-        textStyle = WhiteText.copy(fontSize = 30.sp, textAlign = TextAlign.Center),
-        singleLine = true, cursorBrush = SolidColor(Color.White),
+        textStyle = Style.Title,
+        singleLine = true, cursorBrush = SolidColor(Style.Ink),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { focus.clearFocus() },
     )
 
@@ -102,13 +101,17 @@ fun FolderPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
         // Swallows taps, so only a tap outside the panel closes it.
         Box(
             Modifier.offset(left, top).size(side)
-                .glass(backdrop, RoundedCornerShape(38.dp), thickness = 2f, tint = Color.White.copy(alpha = .16f), presence = { progress.value })
+                .glass(backdrop, Style.PanelShape, thickness = 2f, presence = { progress.value },
+                    parentScale = { lerp(geometry.icon / geometry.folderSide, 1f, progress.value) })
                 .clickable(null, null) {},
         )
         val pager = rememberPagerState { (folder.apps.size + FOLDER_PAGE - 1) / FOLDER_PAGE }
+        val band = remember { RubberBand { geometry.folderSide } }
         LaunchedEffect(pager.currentPage) { state.folderPage = pager.currentPage }
         // As wide as the panel, but laid out in screen coordinates like every other icon.
-        HorizontalPager(pager, Modifier.offset(left, top).size(side), overscrollEffect = null) { page ->
+        HorizontalPager(
+            pager, Modifier.offset(left, top).size(side).nestedScroll(band).graphicsLayer { translationX = band.offset }, overscrollEffect = null,
+        ) { page ->
             Box(Modifier.fillMaxSize()) {
                 folder.apps.drop(page * FOLDER_PAGE).take(FOLDER_PAGE).forEachIndexed { index, app ->
                     key(app) {
@@ -120,52 +123,55 @@ fun FolderPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
                 }
             }
         }
-        if (pager.pageCount > 1) Canvas(Modifier.offset(left, top + side + 14.dp).size(side, 8.dp)) {
-            repeat(pager.pageCount) { i ->
-                drawCircle(Color.White.copy(alpha = if (i == pager.currentPage) 1f else .4f), 3.5.dp.toPx(), Offset(center.x + (i - (pager.pageCount - 1) / 2f) * 14.dp.toPx(), center.y))
-            }
+        if (pager.pageCount > 1) Canvas(Modifier.offset(left, top + side + 16.dp).size(side, 8.dp)) {
+            pageDots(pager.pageCount, pager.currentPage + pager.currentPageOffsetFraction)
         }
     }
 }
 
 /** Pops open from the icon that was held. */
 @Composable
-fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
+fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWallpaper: (alsoLock: Boolean) -> Unit) {
     val menu = state.menu ?: return
     val density = LocalDensity.current
     val progress = state.menuProgress
-    val app = state.apps[menu.item.id]
+    val app = menu.item?.let { state.apps[it.id] }
     val actions = buildList<Pair<String, () -> Unit>> {
-        if (app != null) add("App info" to { state.appInfo(app) })
+        if (menu.item == null) {
+            add("Home Screen" to { pickWallpaper(false) })
+            add("Home and Lock Screen" to { pickWallpaper(true) })
+            return@buildList
+        }
+        if (app != null) add("App Info" to { state.appInfo(app) })
         if (app != null && !state.layout().hasApp(app.key)) add("Add to Home Screen" to { state.addToHome(app) })
         else {
             if (!state.searching) add("Edit Home Screen" to { state.edit() })
-            add((if (menu.item is FolderItem) "Remove folder" else "Remove from Home Screen") to { state.remove(menu.item) })
+            add((if (menu.item is FolderItem) "Remove Folder" else "Remove from Home Screen") to { state.remove(menu.item) })
         }
     }
     Box(Modifier.fillMaxSize().clickable(null, null, onClickLabel = "Close menu") { state.closeMenu() })
 
     val icon = with(density) { geometry.icon.toDp() }
-    Box(
+    if (menu.item != null) Box(
         Modifier
             .offset(with(density) { menu.center.x.toDp() } - icon / 2, with(density) { menu.center.y.toDp() } - icon / 2)
-            .graphicsLayer { val s = 1 + .1f * progress.value; scaleX = s; scaleY = s },
+            .graphicsLayer { val s = lerp(.94f, 1.1f, progress.value); scaleX = s; scaleY = s },
     ) { Icon(state, menu.item, icon, backdrop, label = false, onClick = { state.closeMenu() }) }
 
-    val width = 250.dp
-    val row = 48.dp
-    val height = row * actions.size + 12.dp
+    val width = 248.dp
+    val height = Style.Row * actions.size + 16.dp
+    val gap = 16.dp + (if (menu.item != null) icon else Style.Pill) / 2
     val x = with(density) { menu.center.x.toDp() }
     val y = with(density) { menu.center.y.toDp() }
     val screen = with(density) { geometry.width.toDp() }
-    val left = (if (x < screen / 2) x - icon / 2 else x + icon / 2 - width).coerceIn(12.dp, screen - width - 12.dp)
-    val below = y + icon / 2 + 16.dp + height < with(density) { geometry.dockTop.toDp() }
+    val left = (if (x < screen / 2) x - icon / 2 else x + icon / 2 - width).coerceIn(Style.Edge, screen - width - Style.Edge)
+    val below = y + gap + height < with(density) { geometry.dockTop.toDp() }
     Column(
         Modifier
-            .offset(left, if (below) y + icon / 2 + 16.dp else y - icon / 2 - 16.dp - height)
+            .offset(left, if (below) y + gap else y - gap - height)
             .size(width, height)
             .glass(
-                backdrop, RoundedCornerShape(28.dp), thickness = 2f, tint = Color(0xFF1C1C1E).copy(alpha = .45f), presence = { progress.value },
+                backdrop, Style.PanelShape, thickness = 2f, presence = { progress.value },
                 layer = {
                     val s = lerp(.2f, 1f, progress.value)
                     scaleX = s
@@ -174,13 +180,15 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
                     alpha = (progress.value * 3).coerceIn(0f, 1f)
                 },
             )
-            .padding(vertical = 6.dp),
+            .padding(vertical = 8.dp),
     ) {
         actions.forEach { (text, action) ->
             Box(
-                Modifier.fillMaxWidth().height(row).clickable(null, null) { state.closeMenu(); action() }.padding(horizontal = 20.dp),
+                Modifier.fillMaxWidth().height(Style.Row).clickable(null, null) {
+                    if (progress.targetValue == 1f) { state.closeMenu(); action() } // not again while it closes
+                }.padding(horizontal = 20.dp),
                 Alignment.CenterStart,
-            ) { BasicText(text, style = if (text.startsWith("Remove")) WhiteText.copy(color = Color(0xFFFF8A80), fontSize = 16.sp) else WhiteText.copy(fontSize = 16.sp)) }
+            ) { BasicText(text, style = if (text.startsWith("Remove")) Style.Body.copy(color = Style.Destructive) else Style.Body) }
         }
     }
 }
@@ -189,53 +197,66 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
 @Composable
 fun Search(state: HomeState, backdrop: Backdrop) {
     val progress = state.searchProgress
-    val visible by remember { androidx.compose.runtime.derivedStateOf { progress.value > .01f } }
-    if (!visible) return
+    val visible by remember { derivedStateOf { progress.value > .01f } }
     var query by remember { mutableStateOf("") }
     val apps = state.apps.values.filter { it.label.contains(query.trim(), ignoreCase = true) }
         .sortedByDescending { it.label.startsWith(query.trim(), ignoreCase = true) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(state.searching) {
-        if (state.searching) focus.requestFocus() else { focusManager.clearFocus(); keyboard?.hide() }
+    val grid = rememberLazyGridState()
+    val band = remember { RubberBand(vertical = true) { state.geometry.height } }
+    LaunchedEffect(state.searching, visible) {
+        if (state.searching && visible) focus.requestFocus()
+        else if (!state.searching) { focusManager.clearFocus(); keyboard?.hide() }
     }
+    LaunchedEffect(visible) { if (!visible) { query = ""; grid.scrollToItem(0) } }
     val icon = with(LocalDensity.current) { state.geometry.icon.toDp() }
     fun open(app: App, center: Offset) { state.launch(app, center); state.settleSearch(false) }
 
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().graphicsLayer {
-            alpha = (progress.value * 1.5f - .5f).coerceIn(0f, 1f)
+        Modifier
+            // Kept built but not placed while closed, so the first pull does not stop to build it.
+            .layout { content, constraints -> content.measure(constraints).run { layout(width, height) { if (visible) place(0, 0) } } }
+            .fillMaxSize()
+            .then(if (state.searching) Modifier.pointerInput(Unit) {} else Modifier) // keeps taps from reaching Home below
+            .statusBarsPadding().navigationBarsPadding().imePadding().graphicsLayer {
             translationY = (progress.value - 1) * 60.dp.toPx()
         },
     ) {
         LazyVerticalGrid(
-            GridCells.Fixed(COLUMNS), Modifier.weight(1f),
-            contentPadding = PaddingValues(14.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+            GridCells.Fixed(COLUMNS),
+            Modifier.weight(1f).nestedScroll(band).graphicsLayer {
+                alpha = (progress.value * 1.5f - .5f).coerceIn(0f, 1f)
+                translationY = band.offset
+            },
+            state = grid, overscrollEffect = null,
+            contentPadding = PaddingValues(Style.Edge), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(apps, key = { it.key }) { app ->
                 var center by remember { mutableStateOf(Offset.Zero) }
+                val menu = { focusManager.clearFocus(); state.openMenu(AppItem(app.key), center) }
                 Box(
-                    Modifier.animateItem(placementSpec = Motion.snappy()).height(icon + 22.dp).onGloballyPositioned { center = it.boundsInRoot().topCenter + Offset(0f, state.geometry.icon / 2) }
-                        .combinedClickable(null, null, onLongClick = { focusManager.clearFocus(); state.openMenu(AppItem(app.key), center) }) { open(app, center) },
+                    Modifier.animateItem(placementSpec = Motion.snappy()).height(icon + 24.dp).onGloballyPositioned { center = it.boundsInRoot().topCenter + Offset(0f, state.geometry.icon / 2) }
+                        .combinedClickable(null, null, onLongClick = menu, hapticFeedbackEnabled = false) { open(app, center) },
                     Alignment.TopCenter,
-                ) { Icon(state, AppItem(app.key), icon, backdrop, label = true, onClick = { open(app, center) }) }
+                ) { Icon(state, AppItem(app.key), icon, backdrop, label = true, hold = true, onMenu = menu, onClick = { open(app, center) }) }
             }
         }
-        Row(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).height(48.dp).glass(backdrop, RoundedCornerShape(24.dp), presence = { progress.value }).padding(horizontal = 20.dp), Alignment.CenterStart) {
-                if (query.isEmpty()) BasicText("Search", style = WhiteText.copy(fontSize = 17.sp, color = Color.White.copy(alpha = .7f)))
+        Row(Modifier.padding(Style.Edge, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(Style.Row).glass(backdrop, Style.PillShape, presence = { progress.value }).padding(horizontal = 20.dp), Alignment.CenterStart) {
+                if (query.isEmpty()) BasicText("Search", Modifier.graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }, style = Style.Body.copy(color = Style.Quiet))
                 BasicTextField(
                     query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search apps" },
-                    textStyle = WhiteText.copy(fontSize = 17.sp), singleLine = true, cursorBrush = SolidColor(Color.White),
+                    textStyle = Style.Body, singleLine = true, cursorBrush = SolidColor(Style.Ink),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions { apps.firstOrNull()?.let { open(it, Offset(state.geometry.width / 2, state.geometry.height / 2)) } },
                 )
             }
-            GlassButton({ state.settleSearch(false) }, backdrop, Modifier.size(48.dp).semantics { contentDescription = "Close search" }) {
-                Canvas(Modifier.size(14.dp)) {
-                    drawLine(Color.White, Offset.Zero, Offset(size.width, size.height), 2.dp.toPx())
-                    drawLine(Color.White, Offset(size.width, 0f), Offset(0f, size.height), 2.dp.toPx())
+            GlassButton({ state.settleSearch(false) }, backdrop, Modifier.size(Style.Row).semantics { contentDescription = "Close search" }, presence = { progress.value }) {
+                Canvas(Modifier.size(14.dp).graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }) {
+                    drawLine(Style.Ink, Offset.Zero, Offset(size.width, size.height), 2.dp.toPx())
+                    drawLine(Style.Ink, Offset(size.width, 0f), Offset(0f, size.height), 2.dp.toPx())
                 }
             }
         }

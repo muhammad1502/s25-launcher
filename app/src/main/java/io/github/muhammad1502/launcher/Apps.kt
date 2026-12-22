@@ -21,35 +21,49 @@ import android.os.UserManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import android.app.WallpaperManager
 import java.io.File
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.pow
-import kotlin.math.sign
-import kotlin.math.sin
 
 class App(val key: String, val label: String, val info: LauncherActivityInfo, val icon: ImageBitmap)
 
-/** Every launchable app in every profile (work profile included), sorted by name. Slow: call off the main thread. */
-fun loadApps(context: Context, iconPx: Int): List<App> {
+/**
+ * Every launchable app in every profile (work profile included), sorted by name. Slow: call off the main thread.
+ * Apps in [keep] are reused as they are.
+ */
+suspend fun loadApps(context: Context, iconPx: Int, keep: Map<String, App>): List<App> = coroutineScope {
     val launcherApps = context.getSystemService(LauncherApps::class.java)
     val users = context.getSystemService(UserManager::class.java)
-    return launcherApps.profiles
+    launcherApps.profiles
         .flatMap { launcherApps.getActivityList(null, it) }
         .filter { it.componentName.packageName != context.packageName }
         .map { info ->
-            val key = "${info.componentName.flattenToString()}#${users.getSerialNumberForUser(info.user)}"
-            val icon = BitmapDrawable(context.resources, squircleIcon(info.getIcon(0), iconPx))
-            val badged = context.packageManager.getUserBadgedIcon(icon, info.user) // unchanged for the main profile
-            App(key, info.label.toString(), info, draw(badged, iconPx).asImageBitmap())
+            async {
+                val key = "${info.componentName.flattenToString()}#${users.getSerialNumberForUser(info.user)}"
+                keep[key]?.let { return@async it }
+                val icon = BitmapDrawable(context.resources, maskedIcon(info.getIcon(0), iconPx))
+                val badged = context.packageManager.getUserBadgedIcon(icon, info.user) // unchanged for the main profile
+                App(key, info.label.toString(), info, draw(badged, iconPx).onGpu().asImageBitmap())
+            }
         }
+        .awaitAll()
         .sortedBy { it.label.lowercase() }
 }
 
 fun categoryName(context: Context, app: App?): String =
     app?.info?.applicationInfo?.let { ApplicationInfo.getCategoryTitle(context, it.category) }?.toString() ?: "Folder"
+
+/** Uploads now, off the main thread, instead of during the first frame that shows it. */
+private fun Bitmap.onGpu() = copy(Bitmap.Config.HARDWARE, false) ?: this
 
 private fun draw(drawable: Drawable, size: Int): Bitmap {
     (drawable as? BitmapDrawable)?.bitmap?.let { return it }
@@ -59,22 +73,16 @@ private fun draw(drawable: Drawable, size: Int): Bitmap {
     }
 }
 
-/** Superellipse with exponent 5, close to the continuous-corner shape iOS masks icons with. */
-fun squircle(size: Float) = Path().apply {
-    val r = size / 2
-    for (i in 0 until 120) {
-        val t = 2 * PI * i / 120
-        val x = r + r * sign(cos(t)) * abs(cos(t)).pow(2 / 5.0)
-        val y = r + r * sign(sin(t)) * abs(sin(t)).pow(2 / 5.0)
-        if (i == 0) moveTo(x.toFloat(), y.toFloat()) else lineTo(x.toFloat(), y.toFloat())
+private fun iconPath(size: Int): Path =
+    when (val outline = Style.iconShape(size.dp).createOutline(Size(size.toFloat(), size.toFloat()), LayoutDirection.Ltr, Density(1f))) {
+        is Outline.Generic -> outline.path.asAndroidPath()
+        else -> Path().apply { addRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * .225f, size * .225f, Path.Direction.CW) }
     }
-    close()
-}
 
-private fun squircleIcon(icon: Drawable, size: Int): Bitmap {
+private fun maskedIcon(icon: Drawable, size: Int): Bitmap {
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    val shape = squircle(size.toFloat())
+    val shape = iconPath(size)
     val art = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     Canvas(art).run {
         if (icon is AdaptiveIconDrawable) {
@@ -108,22 +116,29 @@ private fun squircleIcon(icon: Drawable, size: Int): Bitmap {
 private fun wallpaperFile(context: Context) = File(context.filesDir, "wallpaper")
 
 fun loadWallpaper(context: Context): ImageBitmap? =
-    wallpaperFile(context).takeIf { it.exists() }?.let { runCatching { decode(context, ImageDecoder.createSource(it)) }.getOrNull() }
+    wallpaperFile(context).takeIf { it.exists() }?.let { runCatching { decode(context, ImageDecoder.createSource(it), ImageDecoder.ALLOCATOR_HARDWARE) }.getOrNull() }
 
 /** Copies the picked photo, so it survives the original being deleted. */
 fun saveWallpaper(context: Context, uri: Uri): ImageBitmap {
-    val image = decode(context, ImageDecoder.createSource(context.contentResolver, uri))
+    val image = decode(context, ImageDecoder.createSource(context.contentResolver, uri), ImageDecoder.ALLOCATOR_SOFTWARE)
     val temp = File(context.filesDir, "wallpaper.tmp")
     temp.outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 95, it) }
     check(temp.renameTo(wallpaperFile(context)))
-    return image
+    return checkNotNull(loadWallpaper(context))
+}
+
+/** The lock screen itself belongs to the phone; its picture is the part an app may set. The clock and widgets stay. */
+fun setLockWallpaper(context: Context, uri: Uri) {
+    context.contentResolver.openInputStream(uri).use {
+        WallpaperManager.getInstance(context).setStream(checkNotNull(it), null, true, WallpaperManager.FLAG_LOCK)
+    }
 }
 
 /** Decodes no larger than needed to cover the screen: camera photos can be 200 megapixels. */
-private fun decode(context: Context, source: ImageDecoder.Source): ImageBitmap =
+private fun decode(context: Context, source: ImageDecoder.Source, allocator: Int): ImageBitmap =
     ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
         val screen = context.resources.displayMetrics
         val scale = max(screen.widthPixels / info.size.width.toFloat(), screen.heightPixels / info.size.height.toFloat())
         if (scale < 1) decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
-        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        decoder.allocator = allocator
     }.asImageBitmap()

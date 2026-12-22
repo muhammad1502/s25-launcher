@@ -11,13 +11,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,26 +26,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,46 +55,48 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toIntSize
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.delay
 import kotlin.math.PI
-import kotlin.math.absoluteValue
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.sin
 
-val WhiteText = TextStyle(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-private val LabelText = TextStyle(
-    color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center,
-    shadow = Shadow(Color.Black.copy(alpha = .45f), Offset(0f, 1f), 5f),
-)
+/** [clock] counts [JIGGLE_BEATS] wiggles and starts over; [amount] eases the wiggle in and out. */
+private class Jiggle(val clock: State<Float>, val amount: State<Float>)
+private const val JIGGLE_BEATS = 12
 
-/** 0..1 around one wiggle while editing, null otherwise. */
-private val LocalJiggle = compositionLocalOf<State<Float>?> { null }
+/** Null unless editing. */
+private val LocalJiggle = compositionLocalOf<Jiggle?> { null }
 
 @Composable
-fun HomeScreen(state: HomeState, pickWallpaper: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+fun HomeScreen(state: HomeState, pickWallpaper: (alsoLock: Boolean) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.getTop(density).toFloat()
     val bottom = WindowInsets.navigationBars.getBottom(density).toFloat()
@@ -105,8 +107,13 @@ fun HomeScreen(state: HomeState, pickWallpaper: () -> Unit) = BoxWithConstraints
 
     val wallpaperLayer = rememberLayerBackdrop()
     val homeLayer = rememberLayerBackdrop()
-    val jiggle = if (state.editing) {
-        rememberInfiniteTransition().animateFloat(0f, 1f, InfiniteRepeatableSpec(tween(Motion.JIGGLE_MS, easing = LinearEasing)))
+    val amount = animateFloatAsState(if (state.editing) 1f else 0f, Motion.smooth())
+    val moving by remember { derivedStateOf { state.editing || amount.value > .01f } }
+    val jiggle = if (moving) {
+        val clock = rememberInfiniteTransition().animateFloat(
+            0f, JIGGLE_BEATS.toFloat(), InfiniteRepeatableSpec(tween(JIGGLE_BEATS * Motion.JIGGLE_MS, easing = LinearEasing)),
+        )
+        remember(clock) { Jiggle(clock, amount) }
     } else null
 
     state.hover?.let { hover ->
@@ -116,39 +123,63 @@ fun HomeScreen(state: HomeState, pickWallpaper: () -> Unit) = BoxWithConstraints
         }
     }
 
-    CompositionLocalProvider(LocalLight provides rememberTiltLight(), LocalJiggle provides jiggle) {
+    // Icons under an open folder hold still: nobody sees them, and moving them would blur all of Home again every frame.
+    val homeJiggle = remember(jiggle) { jiggle?.let { Jiggle(derivedStateOf { if (state.folder == null) it.clock.value else 0f }, it.amount) } }
+    val sharpLayer = rememberLayerBackdrop()
+    val sunk by remember { derivedStateOf { state.depth() > 0f } }
+
+    CompositionLocalProvider(LocalLight provides rememberTiltLight { state.depth() > 0f }, LocalSolid provides rememberSolid(), LocalJiggle provides jiggle) {
         Box(Modifier.fillMaxSize().carryGesture(state)) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val radius = 28.dp.toPx() * state.depth()
-                        renderEffect = if (radius > .5f) BlurEffect(radius, radius) else null
+            Box(Modifier.fillMaxSize().layerBackdrop(homeLayer)) {
+                // Zooms while drawing, outside the blurred picture, so the picture itself never changes.
+                Box(Modifier.fillMaxSize().graphicsLayer {}.drawWithContent { scale(1 + .08f * state.depth()) { this@drawWithContent.drawContent() } }) {
+                    Box(Modifier.fillMaxSize().graphicsLayer {}.layerBackdrop(sharpLayer)) {
+                        Box(Modifier.fillMaxSize().layerBackdrop(wallpaperLayer)) { Wallpaper(state) }
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                val scale = 1 - .1f * state.away.value
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 1 - .5f * state.away.value.coerceIn(0f, 1f)
+                            },
+                        ) {
+                            CompositionLocalProvider(LocalJiggle provides homeJiggle) {
+                                Pages(state, geometry, wallpaperLayer)
+                                Pill(state, geometry, wallpaperLayer)
+                                Dock(state, geometry, wallpaperLayer)
+                            }
+                        }
                     }
-                    .layerBackdrop(homeLayer),
-            ) {
-                Box(Modifier.fillMaxSize().layerBackdrop(wallpaperLayer)) { Wallpaper(state) }
-                Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        val scale = 1 - .1f * state.away.value - .08f * max(state.folderProgress.value, state.searchProgress.value)
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = state.searchProgress.value * 48.dp.toPx()
-                        alpha = 1 - .5f * state.away.value.coerceIn(0f, 1f)
-                    },
-                ) {
-                    Pages(state, geometry, wallpaperLayer)
-                    Pill(state, geometry, wallpaperLayer, pickWallpaper)
-                    Dock(state, geometry, wallpaperLayer)
+                    if (sunk) Blurred(sharpLayer) { state.depth() }
                 }
+                Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = .28f * state.depth()) }
             }
-            Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = .28f * state.depth()) }
             FolderPanel(state, geometry, homeLayer)
             Search(state, homeLayer)
-            MenuPanel(state, geometry, homeLayer)
+            MenuPanel(state, geometry, homeLayer, pickWallpaper)
             Carried(state, geometry, homeLayer)
         }
     }
+}
+
+/**
+ * Home, blurred once and then faded in. Growing the blur radius instead would look much the same and blur the whole
+ * screen again on every frame, which does not fit in the 8.3 ms a frame has at 120 Hz.
+ */
+@Composable
+private fun Blurred(home: LayerBackdrop, presence: () -> Float) {
+    val layer = rememberGraphicsLayer()
+    val blur = with(LocalDensity.current) { 28.dp.toPx() }.let { remember(it) { BlurEffect(it, it) } }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = presence(); compositingStrategy = CompositingStrategy.Offscreen }
+            .drawBehind {
+                layer.renderEffect = blur
+                layer.record { drawLayer(home.graphicsLayer) }
+                drawLayer(layer)
+            },
+    )
 }
 
 /** How far Home has sunk behind whatever is open on top of it. */
@@ -162,31 +193,39 @@ private fun Modifier.carryGesture(state: HomeState) = pointerInput(state) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (!state.canCarry) return@awaitEachGesture
+        val hit = state.itemAt(down.position)
+        // Buttons, remove badges and the space around a folder take slow taps too.
+        if (hit == null && (state.editing || state.folder != null)) return@awaitEachGesture
+        val badge = Offset(28.dp.toPx(), 28.dp.toPx())
+        if (hit != null && state.editing && (down.position - hit.second + badge).getDistance() < 16.dp.toPx()) return@awaitEachGesture
+        fun moved(to: Offset) = (to - down.position).getDistance() > viewConfiguration.touchSlop
+
         val ended = withTimeoutOrNull(if (state.editing) 150 else Motion.LONG_PRESS_MS) {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.find { it.id == down.id }
-                if (change == null || !change.pressed || event.changes.size > 1 ||
-                    (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-                ) break
+                if (change == null || !change.pressed || event.changes.size > 1 || moved(change.position)) break
             }
         }
         if (ended != null) return@awaitEachGesture
-        val hit = state.itemAt(down.position)?.first
-        state.longPress(down.position)
+        state.longPress(hit, down.position)
+        val tracker = VelocityTracker()
+        var velocity = Velocity.Zero
         try {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 event.changes.forEach { it.consume() }
                 val change = event.changes.find { it.id == down.id } ?: break
-                if (!change.pressed) break
-                if (state.dragged == null && hit != null && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                    state.pickUp(hit, change.position)
+                tracker.addPosition(change.uptimeMillis, change.position)
+                if (!change.pressed) {
+                    velocity = tracker.calculateVelocity()
+                    break
                 }
+                if (state.dragged == null && hit != null && moved(change.position)) state.pickUp(hit.first, down.position, hit.second)
                 state.dragTo(change.position)
             }
         } finally {
-            state.drop()
+            state.drop(velocity)
         }
     }
 }
@@ -194,7 +233,7 @@ private fun Modifier.carryGesture(state: HomeState) = pointerInput(state) {
 @Composable
 private fun Wallpaper(state: HomeState) {
     val zoom = Modifier.fillMaxSize().graphicsLayer {
-        val scale = 1 + .08f * max(state.depth(), state.away.value)
+        val scale = 1 + .08f * state.away.value.coerceAtLeast(0f)
         scaleX = scale
         scaleY = scale
     }
@@ -225,7 +264,11 @@ private fun Pages(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
                 Orientation.Vertical,
                 enabled = !state.editing,
                 onDragStarted = { pulled.floatValue = 0f },
-                onDragStopped = { velocity -> state.settleSearch(velocity > 1200 || velocity > -300 && state.searchProgress.value > .35f, velocity / geometry.height) },
+                onDragStopped = { velocity ->
+                    // Decide by where the pull would coast to, at UIScrollView's normal deceleration of 0.998 per ms.
+                    val range = geometry.height * .35f
+                    state.settleSearch(state.searchProgress.value + velocity * .499f / range > .5f, velocity / range)
+                },
             )
             .nestedScroll(band)
             .graphicsLayer { translationX = band.offset },
@@ -233,11 +276,15 @@ private fun Pages(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
         overscrollEffect = null,
         flingBehavior = PagerDefaults.flingBehavior(state.pager, snapAnimationSpec = Motion.smooth()),
     ) { page ->
-        Box(Modifier.fillMaxSize()) {
+        val home = LocalJiggle.current
+        val jiggle = remember(home, page) {
+            home?.let { Jiggle(derivedStateOf { if (page == state.pager.currentPage || state.pager.isScrollInProgress) it.clock.value else 0f }, it.amount) }
+        }
+        CompositionLocalProvider(LocalJiggle provides jiggle) { Box(Modifier.fillMaxSize()) {
             state.layout().pages.getOrNull(page)?.forEachIndexed { index, item ->
                 key(item.id) { Placed(state, item, geometry.pageCell(index), backdrop, label = true) }
             }
-        }
+        } }
     }
 }
 
@@ -247,9 +294,9 @@ private fun Dock(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
     Box(
         Modifier
             .offset(y = with(density) { geometry.dockTop.toDp() })
-            .padding(horizontal = 12.dp)
-            .size(with(density) { geometry.width.toDp() } - 24.dp, with(density) { geometry.dockHeight.toDp() })
-            .glass(backdrop, RoundedCornerShape(34.dp), thickness = 1.3f),
+            .padding(horizontal = Style.Edge)
+            .size(with(density) { geometry.width.toDp() } - Style.Edge * 2, with(density) { geometry.dockHeight.toDp() })
+            .glass(backdrop, Style.PanelShape, clear = true, parentScale = { 1 - .1f * state.away.value }),
     )
     val dock = state.layout().dock
     dock.forEachIndexed { index, item ->
@@ -288,13 +335,14 @@ fun Placed(state: HomeState, item: Item, center: Offset, backdrop: Backdrop, lab
 @Composable
 fun Icon(
     state: HomeState, item: Item, size: Dp, backdrop: Backdrop,
-    label: Boolean, onClick: () -> Unit, onMenu: () -> Unit = {}, onRemove: (() -> Unit)? = null,
+    label: Boolean, onClick: () -> Unit, onMenu: () -> Unit = {}, hold: Boolean = false, onRemove: (() -> Unit)? = null,
 ) {
     val name = (item as? FolderItem)?.name ?: state.apps[item.id]?.label ?: return
-    val touches = remember { MutableInteractionSource() }
-    val pressed by touches.collectIsPressedAsState()
+    var pressed by remember { mutableStateOf(false) }
     val press by animateFloatAsState(if (pressed) 1f else 0f, if (pressed) Motion.interactive() else Motion.bouncy())
-    val target by animateFloatAsState(if (state.mergeTarget == item.id) 1f else 0f, Motion.bouncy())
+    val isTarget by remember(item.id) { derivedStateOf { state.mergeTarget == item.id } }
+    val target by animateFloatAsState(if (isTarget) 1f else 0f, Motion.bouncy())
+    val merging by remember { derivedStateOf { target > 0f } }
     val jiggle = LocalJiggle.current
     val seed = item.id.hashCode()
 
@@ -306,17 +354,31 @@ fun Icon(
                 scaleX = scale
                 scaleY = scale
                 if (jiggle != null) {
-                    // Neighbours start at different points and turn opposite ways, so they never move in step.
-                    val t = 2 * PI.toFloat() * (jiggle.value + (seed and 0xFF) / 255f)
-                    rotationZ = sin(t) * 1.6f * if (seed and 0x100 == 0) 1 else -1
-                    translationY = cos(t) * .5.dp.toPx()
+                    // Neighbours start at different points, turn opposite ways and keep slightly different time.
+                    val t = 2 * PI.toFloat() * (jiggle.clock.value * (JIGGLE_BEATS - 1 + (seed ushr 9) % 3) / JIGGLE_BEATS + (seed and 0xFF) / 255f)
+                    rotationZ = sin(t) * 1.6f * jiggle.amount.value * if (seed and 0x100 == 0) 1 else -1
+                    translationY = cos(t) * .5.dp.toPx() * jiggle.amount.value
                 }
             },
     ) {
         Box(
             Modifier
                 .size(size)
-                .clickable(touches, null, role = Role.Button, onClick = onClick)
+                .pointerInput(Unit) {
+                    // Answers on touch down. The usual pressed state waits to see whether the finger is scrolling.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        pressed = true
+                        try {
+                            do {
+                                val change = awaitPointerEvent().changes.find { it.id == down.id }
+                            } while (change != null && change.pressed && !change.isConsumed && (change.position - down.position).getDistance() < viewConfiguration.touchSlop)
+                        } finally {
+                            pressed = false
+                        }
+                    }
+                }
+                .combinedClickable(null, null, role = Role.Button, onLongClick = onMenu.takeIf { hold }, hapticFeedbackEnabled = false, onClick = onClick)
                 .semantics {
                     contentDescription = name
                     onLongClick("More options") { onMenu(); true }
@@ -325,33 +387,36 @@ fun Icon(
             if (item is FolderItem) FolderTile(state, item, size, backdrop)
             else {
                 // The app under a carried icon shrinks into the folder it is about to become.
-                if (target > 0f) Box(Modifier.size(size).glass(backdrop, RoundedCornerShape(size * .24f), presence = { target }))
-                val dim = ColorFilter.tint(Color.Black.copy(alpha = .35f * press.coerceIn(0f, 1f)), BlendMode.SrcAtop)
-                Image(
-                    state.apps.getValue(item.id).icon, null,
-                    Modifier.size(size).graphicsLayer { val s = 1 - .3f * target; scaleX = s; scaleY = s },
-                    colorFilter = dim,
-                )
+                if (merging) Box(Modifier.size(size).glass(backdrop, Style.iconShape(size), clear = true, presence = { target }))
+                val icon = state.apps.getValue(item.id).icon
+                Canvas(Modifier.size(size).graphicsLayer { val s = 1 - .3f * target; scaleX = s; scaleY = s }) {
+                    val dim = if (press > 0f) ColorFilter.tint(Color.Black.copy(alpha = .35f * press.coerceIn(0f, 1f)), BlendMode.SrcAtop) else null
+                    drawImage(icon, dstSize = this.size.toIntSize(), colorFilter = dim)
+                }
             }
         }
         if (label) BasicText(
             name,
-            Modifier.align(Alignment.BottomCenter).offset(y = 19.dp).requiredSize(size + 18.dp, 16.dp),
-            style = LabelText, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Modifier.align(Alignment.BottomCenter).offset(y = 4.dp).layout { text, _ ->
+                // Hangs below the icon, however tall the phone's text size makes it.
+                text.measure(Constraints(maxWidth = (size + Style.Edge).roundToPx())).run { layout(width, 0) { place(0, 0) } }
+            },
+            style = Style.Label, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         val badge by animateFloatAsState(if (onRemove != null) 1f else 0f, Motion.bouncy())
-        if (badge > .01f) Box(
+        val badged by remember { derivedStateOf { badge > .01f } }
+        if (badged) Box(
             Modifier
-                .offset((-15).dp, (-15).dp)
+                .offset((-16).dp, (-16).dp)
                 .size(40.dp)
                 .graphicsLayer { scaleX = badge; scaleY = badge }
                 .clickable(null, null, role = Role.Button) { onRemove?.invoke() }
                 .semantics { contentDescription = "Remove $name from Home" },
             Alignment.Center,
         ) {
-            Canvas(Modifier.size(22.dp)) {
-                drawCircle(Color(0xE6D8D8DC))
-                drawLine(Color(0xFF2C2C2E), Offset(this.size.width * .29f, center.y), Offset(this.size.width * .71f, center.y), 2.dp.toPx())
+            Canvas(Modifier.size(24.dp)) {
+                drawCircle(Style.Badge)
+                drawLine(Style.BadgeInk, Offset(this.size.width * .29f, center.y), Offset(this.size.width * .71f, center.y), 2.dp.toPx())
             }
         }
     }
@@ -359,7 +424,7 @@ fun Icon(
 
 @Composable
 private fun FolderTile(state: HomeState, folder: FolderItem, size: Dp, backdrop: Backdrop) {
-    Box(Modifier.size(size).glass(backdrop, RoundedCornerShape(size * .24f), tint = Color.White.copy(alpha = .22f)))
+    Box(Modifier.size(size).glass(backdrop, Style.iconShape(size), clear = true))
     val icons = folder.apps.take(FOLDER_PAGE).mapNotNull { state.apps[it]?.icon }
     Canvas(Modifier.size(size)) {
         val small = this.size.width * .23f
@@ -368,8 +433,8 @@ private fun FolderTile(state: HomeState, folder: FolderItem, size: Dp, backdrop:
             val x = this.size.width * .1f + i % 3 * (small + gap)
             val y = this.size.width * .1f + i / 3 * (small + gap)
             drawImage(
-                icon, dstOffset = Offset(x, y).round(), dstSize = androidx.compose.ui.unit.IntSize(small.toInt(), small.toInt()),
-                filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+                icon, dstOffset = Offset(x, y).round(), dstSize = Size(small, small).toIntSize(),
+                filterQuality = FilterQuality.High,
             )
         }
     }
@@ -377,34 +442,31 @@ private fun FolderTile(state: HomeState, folder: FolderItem, size: Dp, backdrop:
 
 /** "Search", turning into page dots while pages move; the edit buttons sit beside it. */
 @Composable
-private fun Pill(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWallpaper: () -> Unit) {
+private fun Pill(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
     val density = LocalDensity.current
     val dots by animateFloatAsState(if (state.pager.isScrollInProgress || state.editing) 1f else 0f, Motion.smooth())
     Row(
         Modifier
             .offset(y = with(density) { geometry.pillTop.toDp() })
             .width(with(density) { geometry.width.toDp() })
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = Style.Edge),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val buttons by animateFloatAsState(if (state.editing) 1f else 0f, Motion.bouncy())
+        val shown by remember { derivedStateOf { buttons > .01f } }
         val pop = Modifier.graphicsLayer { scaleX = buttons; scaleY = buttons }
         @Composable
-        fun EditButton(text: String, onClick: () -> Unit) = Box(Modifier.width(104.dp), Alignment.Center) {
-            if (buttons > .01f) GlassButton({ if (state.editing) onClick() }, backdrop, pop.size(104.dp, 32.dp)) { BasicText(text, style = WhiteText) }
+        fun EditButton(text: String, onClick: () -> Unit) = Box(Modifier.width(Style.PillWidth), Alignment.Center) {
+            if (shown) GlassButton({ if (state.editing) onClick() }, backdrop, pop.size(Style.PillWidth, Style.Pill)) { BasicText(text, style = Style.Button) }
         }
-        EditButton("Wallpaper", pickWallpaper)
-        GlassButton({ if (!state.editing) state.settleSearch(true) }, backdrop, Modifier.size(92.dp, 32.dp).semantics { contentDescription = "Search" }) {
-            BasicText("Search", Modifier.graphicsLayer { alpha = 1 - dots }, style = WhiteText.copy(fontSize = 13.sp))
-            Canvas(Modifier.size(76.dp, 8.dp).graphicsLayer { alpha = dots }) {
-                val count = state.pager.pageCount
-                val step = minOf(14.dp.toPx(), size.width / count)
-                val here = state.pager.currentPage + state.pager.currentPageOffsetFraction
-                repeat(count) { i ->
-                    val near = (1 - (i - here).absoluteValue).coerceIn(0f, 1f)
-                    drawCircle(Color.White.copy(alpha = .4f + .6f * near), step * (.22f + .05f * near), Offset(center.x + (i - (count - 1) / 2f) * step, center.y))
-                }
+        EditButton("Wallpaper") {
+            state.openMenu(null, with(density) { Offset((Style.Edge + Style.PillWidth / 2).toPx(), geometry.pillTop + geometry.pillHeight / 2) })
+        }
+        GlassButton({ if (!state.editing) state.settleSearch(true) }, backdrop, Modifier.size(Style.PillWidth, Style.Pill).semantics { contentDescription = "Search" }) {
+            BasicText("Search", Modifier.graphicsLayer { alpha = 1 - dots }, style = Style.Button)
+            Canvas(Modifier.size(Style.PillWidth - Style.Edge * 2, 8.dp).graphicsLayer { alpha = dots }) {
+                pageDots(state.pager.pageCount, state.pager.currentPage + state.pager.currentPageOffsetFraction)
             }
         }
         EditButton("Done", state::doneEditing)
@@ -415,11 +477,12 @@ private fun Pill(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickW
 private fun Carried(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
     val item = state.dragged ?: return
     val size = with(LocalDensity.current) { geometry.icon.toDp() }
+    val merge by animateFloatAsState(if (state.mergeTarget != null) 1f else 0f, Motion.bouncy())
     Box(
         Modifier
             .offset { (state.dragAt - Offset(geometry.icon / 2, geometry.icon / 2)).round() }
             .graphicsLayer {
-                val scale = 1 + .14f * state.lift.value - if (state.mergeTarget != null) .3f else 0f
+                val scale = 1 + .14f * state.lift.value - .3f * merge
                 scaleX = scale
                 scaleY = scale
                 alpha = 1 - .12f * state.lift.value.coerceIn(0f, 1f)

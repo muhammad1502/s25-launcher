@@ -78,19 +78,35 @@ data class Layout(
             .filter { it !is FolderItem || it.apps.isNotEmpty() }
     }
 
+    private fun replaceApp(key: String, heir: String) = mapLists { list ->
+        list.map {
+            when {
+                it is FolderItem -> it.copy(apps = it.apps.map { app -> if (app == key) heir else app })
+                it.id == key -> AppItem(heir)
+                else -> it
+            }
+        }
+    }
+
     fun withoutEmptyPages() = copy(pages = pages.filter { it.isNotEmpty() }.ifEmpty { listOf(emptyList()) })
 
     /** Drops uninstalled apps and appends newly installed ones, in the order given. */
     fun reconcile(installed: List<String>): Layout {
         if (installed.isEmpty()) return this // the system returned nothing: do not wipe the user's layout
         val present = installed.toSet()
-        val gone = items.flatMap { if (it is FolderItem) it.apps else listOf(it.id) }.filter { it !in present }
-        val kept = gone.fold(this) { layout, key -> layout.removeApp(key) }
-        return installed.filter { it !in known && !kept.hasApp(it) }
-            .fold(kept) { layout, key -> layout.append(AppItem(key)) }
-            .copy(known = present)
-            .withoutEmptyPages()
+        val gone = (items.flatMap { if (it is FolderItem) it.apps else listOf(it.id) } + known).distinct().filter { it !in present }
+        val new = installed.filter { it !in known && !hasApp(it) }.toMutableList()
+        val kept = gone.fold(this) { layout, key ->
+            // Some apps change icon by swapping their launcher component: the new one takes over the old one's place.
+            val heir = new.find { owner(it) == owner(key) } ?: return@fold layout.removeApp(key)
+            new -= heir
+            layout.replaceApp(key, heir)
+        }
+        return new.fold(kept) { layout, key -> layout.append(AppItem(key)) }.copy(known = present)
     }
+
+    /** Package and profile, without the component. */
+    private fun owner(key: String) = key.substringBefore('/') + '#' + key.substringAfterLast('#')
 
     fun toJson(): String = JSONObject()
         .put("pages", JSONArray(pages.map { page -> JSONArray(page.map(::itemJson)) }))
@@ -102,7 +118,7 @@ data class Layout(
         fun fromJson(text: String): Layout {
             val json = JSONObject(text)
             return Layout(
-                pages = json.getJSONArray("pages").let { a -> List(a.length()) { items(a.getJSONArray(it)) } },
+                pages = json.getJSONArray("pages").let { a -> List(a.length()) { items(a.getJSONArray(it)) } }.ifEmpty { listOf(emptyList()) },
                 dock = items(json.getJSONArray("dock")),
                 known = strings(json.getJSONArray("known")).toSet(),
             )
