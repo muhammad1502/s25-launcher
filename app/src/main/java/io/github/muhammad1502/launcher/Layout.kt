@@ -5,7 +5,6 @@ import org.json.JSONObject
 
 const val COLUMNS = 4
 const val ROWS = 6
-const val PAGE_SIZE = COLUMNS * ROWS
 const val DOCK_SIZE = 4
 
 sealed interface Item { val id: String }
@@ -13,6 +12,29 @@ sealed interface Item { val id: String }
 /** [id] is the app's component plus its user profile, see [App.key]. */
 data class AppItem(override val id: String) : Item
 data class FolderItem(override val id: String, val name: String, val apps: List<String>) : Item
+
+/** A widget [w] by [h] icons large. [widget] is Android's id for it. */
+data class WidgetItem(val widget: Int, val w: Int, val h: Int) : Item { override val id get() = "widget-$widget" }
+
+val Item.columns get() = (this as? WidgetItem)?.w ?: 1
+val Item.rows get() = (this as? WidgetItem)?.h ?: 1
+
+/** The top left cell of an item. */
+data class Slot(val column: Int, val row: Int)
+
+/** Lays a page out: each item, in order, takes the first free space it fits in. */
+fun List<Item>.slots(): List<Slot> {
+    val taken = mutableSetOf<Slot>()
+    return map { item ->
+        generateSequence(0) { it + 1 }.map { Slot(it % COLUMNS, it / COLUMNS) }.first { at ->
+            at.column + item.columns <= COLUMNS && item.cells(at).none { it in taken }
+        }.also { taken += item.cells(it) }
+    }
+}
+
+fun Item.cells(at: Slot) = (0 until rows).flatMap { y -> (0 until columns).map { x -> Slot(at.column + x, at.row + y) } }
+
+fun List<Item>.fits() = zip(slots()).all { (item, at) -> at.row + item.rows <= ROWS }
 
 /** What is on Home and where. Every app appears at most once. [known] remembers apps the user removed from Home. */
 data class Layout(
@@ -30,20 +52,36 @@ data class Layout(
 
     fun remove(id: String) = mapLists { list -> list.filter { it.id != id } }
 
-    /** Inserts at a slot; a full page pushes its last item on to the next page. */
+    /** Inserts at a place in the order; a full page pushes its last items on to the next page. */
     fun insert(item: Item, page: Int, index: Int): Layout {
         val next = pages.map { it.toMutableList() }.toMutableList()
-        var carry: Item? = item
+        while (page >= next.size) next += mutableListOf<Item>()
+        next[page].add(index.coerceIn(0, next[page].size), item)
+        return copy(pages = next).spill(page, item)
+    }
+
+    /** Moves items off the end of [page], never [keep], until the rest fits, and the same for the pages after it. */
+    private fun spill(page: Int, keep: Item): Layout {
+        val next = pages.map { it.toMutableList() }.toMutableList()
         var p = page
-        var at = index
-        while (carry != null) {
-            if (p == next.size) next += mutableListOf<Item>()
-            next[p].add(at.coerceIn(0, minOf(next[p].size, PAGE_SIZE - 1)), carry)
-            carry = if (next[p].size > PAGE_SIZE) next[p].removeAt(PAGE_SIZE) else null
+        while (p < next.size && !next[p].fits()) {
+            if (p == next.lastIndex) next += mutableListOf<Item>()
+            while (!next[p].fits()) next[p + 1].add(0, next[p].removeAt(next[p].indexOfLast { it != keep }))
             p++
-            at = 0
         }
         return copy(pages = next)
+    }
+
+    /** On [page] if there is room, else on the first page with room, else on a new one, so nothing else moves pages. */
+    fun addWidget(widget: WidgetItem, page: Int): Layout {
+        val at = (listOf(page) + pages.indices).find { (listOf(widget) + pages[it]).fits() } ?: pages.size
+        return insert(widget, at, 0)
+    }
+
+    fun resize(widget: WidgetItem): Layout {
+        val page = pages.indexOfFirst { list -> list.any { it.id == widget.id } }
+        if (page < 0) return this
+        return copy(pages = pages.map { list -> list.map { if (it.id == widget.id) widget else it } }).spill(page, widget)
     }
 
     fun insertDock(item: Item, index: Int) =
@@ -52,7 +90,7 @@ data class Layout(
 
     fun append(item: Item): Layout {
         val page = pages.indexOfLast { it.isNotEmpty() }.coerceAtLeast(0)
-        return if (pages[page].size < PAGE_SIZE) insert(item, page, PAGE_SIZE) else insert(item, page + 1, PAGE_SIZE)
+        return insert(item, if ((pages[page] + item).fits()) page else page + 1, Int.MAX_VALUE)
     }
 
     /** Drops app [key] on [targetId]: joins that folder, or makes a new one there from the two apps. */
@@ -94,7 +132,7 @@ data class Layout(
     fun reconcile(installed: List<String>): Layout {
         if (installed.isEmpty()) return this // the system returned nothing: do not wipe the user's layout
         val present = installed.toSet()
-        val gone = (items.flatMap { if (it is FolderItem) it.apps else listOf(it.id) } + known).distinct().filter { it !in present }
+        val gone = (items.flatMap { if (it is FolderItem) it.apps else if (it is AppItem) listOf(it.id) else emptyList() } + known).distinct().filter { it !in present }
         val new = installed.filter { it !in known && !hasApp(it) }.toMutableList()
         val kept = gone.fold(this) { layout, key ->
             // Some apps change icon by swapping their launcher component: the new one takes over the old one's place.
@@ -126,6 +164,7 @@ data class Layout(
 
         private fun itemJson(item: Item) = JSONObject().put("id", item.id).apply {
             if (item is FolderItem) put("name", item.name).put("apps", JSONArray(item.apps))
+            if (item is WidgetItem) put("widget", item.widget).put("w", item.w).put("h", item.h)
         }
 
         private fun strings(a: JSONArray) = List(a.length()) { a.getString(it) }
@@ -133,6 +172,7 @@ data class Layout(
         private fun items(a: JSONArray) = List(a.length()) {
             val o = a.getJSONObject(it)
             if (o.has("apps")) FolderItem(o.getString("id"), o.getString("name"), strings(o.getJSONArray("apps")))
+            else if (o.has("widget")) WidgetItem(o.getInt("widget"), o.getInt("w").coerceIn(1, COLUMNS), o.getInt("h").coerceIn(1, ROWS))
             else AppItem(o.getString("id"))
         }
     }

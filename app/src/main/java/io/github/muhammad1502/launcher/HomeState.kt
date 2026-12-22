@@ -16,13 +16,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+import android.annotation.SuppressLint
+import android.appwidget.AppWidgetProviderInfo
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -43,15 +50,24 @@ class Geometry(val width: Float, val height: Float, top: Float, bottom: Float, v
     val folderTop = (height - folderSide) / 2 - dp(20)
     val folderCell = (folderSide - 2 * folderPadding) / FOLDER_COLUMNS
 
-    fun pageCell(index: Int) = Offset(
-        side + (index % COLUMNS + .5f) * cellWidth,
-        gridTop + index / COLUMNS * cellHeight + icon / 2,
+    /** Widgets line up with the outer edges of the icons around them. */
+    fun size(item: Item) = Size(icon + (item.columns - 1) * cellWidth, icon + (item.rows - 1) * cellHeight)
+
+    /** The centers of everything on a page. */
+    fun centers(page: List<Item>) = page.zip(page.slots()) { item, at ->
+        Offset(side + (at.column + item.columns / 2f) * cellWidth, gridTop + at.row * cellHeight + size(item).height / 2)
+    }
+
+    fun slotAt(at: Offset) = Slot(
+        ((at.x - side) / cellWidth).toInt().coerceIn(0, COLUMNS - 1),
+        ((at.y - gridTop) / cellHeight).toInt().coerceIn(0, ROWS - 1),
     )
 
-    fun pageIndex(at: Offset): Int {
-        val column = ((at.x - side) / cellWidth).toInt().coerceIn(0, COLUMNS - 1)
-        val row = ((at.y - gridTop) / cellHeight).toInt().coerceIn(0, ROWS - 1)
-        return row * COLUMNS + column
+    /** How many icons wide and high a widget wants to be. */
+    fun span(info: AppWidgetProviderInfo): Pair<Int, Int> {
+        fun cells(target: Int, min: Int, cell: Float) = if (target > 0) target else ceil((min + cell - icon) / cell).toInt()
+        return cells(info.targetCellWidth, info.minWidth, cellWidth).coerceIn(1, COLUMNS) to
+            cells(info.targetCellHeight, info.minHeight, cellHeight).coerceIn(1, ROWS)
     }
 
     fun dockCell(index: Int, count: Int) =
@@ -69,12 +85,12 @@ class Geometry(val width: Float, val height: Float, top: Float, bottom: Float, v
 const val FOLDER_COLUMNS = 3
 const val FOLDER_PAGE = FOLDER_COLUMNS * FOLDER_COLUMNS
 
-/** The menu of [item], or the wallpaper choices when there is none. */
-class Menu(val item: Item?, val center: Offset)
+/** The menu of [item], or of Home itself when there is none. */
+class Menu(val item: Item?, val center: Offset, val shortcuts: List<Shortcut>)
 
 /** What a carried icon would do if it stayed where it is. */
 sealed interface Hover {
-    data class Page(val index: Int) : Hover
+    data class Page(val index: Int, val slot: Slot) : Hover
     data class Dock(val index: Int) : Hover
     data class Merge(val id: String) : Hover
     data class Turn(val by: Int) : Hover
@@ -87,6 +103,7 @@ class HomeState(
     private val scope: CoroutineScope,
     val pager: PagerState,
     private val haptics: HapticFeedback,
+    val widgets: Widgets,
     val layout: () -> Layout,
     private val setLayout: (Layout) -> Unit,
 ) {
@@ -94,7 +111,7 @@ class HomeState(
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
 
     var apps by mutableStateOf(emptyMap<String, App>())
-    var wallpaper by mutableStateOf<ImageBitmap?>(null)
+    var wallpaper by mutableStateOf<Picture?>(null)
     lateinit var geometry: Geometry
 
     var editing by mutableStateOf(false)
@@ -105,11 +122,16 @@ class HomeState(
         private set
     var searching by mutableStateOf(false)
         private set
+    var picking by mutableStateOf(false)
+        private set
     var folderPage = 0
+    /** The last drawn picture of each widget, for the copy that is carried or shown with its menu. */
+    val widgetLayers = mutableMapOf<String, GraphicsLayer>()
 
     val menuProgress = Animatable(0f)
     val folderProgress = Animatable(0f)
     val searchProgress = Animatable(0f)
+    val pickProgress = Animatable(0f)
     /** 1 while an app covers Home, springs to 0 on the way back. */
     val away = Animatable(1f)
 
@@ -126,17 +148,43 @@ class HomeState(
     var mergeTarget by mutableStateOf<String?>(null)
         private set
     private var settling: Job? = null
+    private var opening: Job? = null
     /** From the finger to the icon's center, so the icon stays where it was grabbed. */
     private var grab = Offset.Zero
     /** The layout when the carry began. Each hover starts from it, so pages only passed through end up unchanged. */
     private var base = Layout()
+    /** The cell last acted on. Large widgets rearrange what is under the finger, which must not count as a new hover. */
+    private var lastSlot: Slot? = null
 
     // ---- opening and closing things ----
 
     fun openMenu(item: Item?, center: Offset) {
         if (item != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        menu = Menu(item, center)
-        scope.launch { menuProgress.animateTo(1f, Motion.open()) }
+        val app = item?.let { apps[it.id] }
+        opening = scope.launch {
+            val shortcuts = if (app == null) emptyList() else withContext(Dispatchers.IO) { loadShortcuts(context, app) }
+            menu = Menu(item, center, shortcuts)
+            menuProgress.animateTo(1f, Motion.open())
+        }
+    }
+
+    fun openShortcut(shortcut: Shortcut) {
+        try {
+            launcherApps.startShortcut(shortcut.info, null, null)
+        } catch (e: RuntimeException) { // removed by its app a moment ago
+            Toast.makeText(context, "Can't open ${shortcut.label}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun settlePicker(open: Boolean) {
+        picking = open
+        scope.launch { pickProgress.animateTo(if (open) 1f else 0f, if (open) Motion.open() else Motion.close()) }
+    }
+
+    /** Pulls the phone's own notification panel down. Not a public API, but the one other launchers use as well. */
+    @SuppressLint("WrongConstant", "PrivateApi")
+    fun openNotifications() {
+        runCatching { Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(context.getSystemService("statusbar")) }
     }
 
     fun closeMenu() {
@@ -182,6 +230,7 @@ class HomeState(
     fun closeTop(): Boolean {
         when {
             menu != null -> closeMenu()
+            picking -> settlePicker(false)
             searching -> settleSearch(false)
             folder != null -> closeFolder()
             editing -> doneEditing()
@@ -229,6 +278,26 @@ class HomeState(
         if (folder != null && layout().folder(folder) == null) closeFolder()
     }
 
+    fun addWidget(id: Int, info: AppWidgetProviderInfo) {
+        val (w, h) = geometry.span(info)
+        val widget = WidgetItem(id, w, h)
+        setLayout(layout().addWidget(widget, pager.currentPage))
+        settlePicker(false)
+        val page = layout().pages.indexOfFirst { widget in it }
+        scope.launch { pager.animateScrollToPage(page, animationSpec = Motion.smooth()) }
+    }
+
+    /** Makes [widget], as it was when the drag began in [before], as large as the finger asks. */
+    fun resize(before: Layout, widget: WidgetItem, by: Offset) {
+        val mode = widgets.info(widget.widget)?.resizeMode ?: return
+        val w = if (mode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0) (widget.w + (by.x / geometry.cellWidth).roundToInt()).coerceIn(1, COLUMNS) else widget.w
+        val h = if (mode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0) (widget.h + (by.y / geometry.cellHeight).roundToInt()).coerceIn(1, ROWS) else widget.h
+        val next = before.resize(widget.copy(w = w, h = h))
+        if (next == layout()) return
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        setLayout(next)
+    }
+
     fun addToHome(app: App) = setLayout(layout().append(AppItem(app.key)))
 
     fun rename(id: String, name: String) = setLayout(layout().updateFolder(id) { it.copy(name = name) })
@@ -237,17 +306,21 @@ class HomeState(
 
     private val folderOpen get() = folder != null && folderProgress.targetValue == 1f
 
-    val canCarry get() = menu == null && !searching && searchProgress.value == 0f
+    val canCarry get() = menu == null && !picking && !searching && searchProgress.value == 0f
 
     fun itemAt(at: Offset): Pair<Item, Offset>? {
         val slots: List<Pair<Item, Offset>> = when {
             folderOpen -> layout().folder(folder)?.apps.orEmpty().drop(folderPage * FOLDER_PAGE).take(FOLDER_PAGE)
                 .mapIndexed { i, key -> AppItem(key) to geometry.folderCell(i) }
             at.y >= geometry.dockTop -> layout().dock.let { d -> d.mapIndexed { i, item -> item to geometry.dockCell(i, d.size) } }
-            else -> layout().pages.getOrNull(pager.currentPage).orEmpty().mapIndexed { i, item -> item to geometry.pageCell(i) }
+            else -> layout().pages.getOrNull(pager.currentPage).orEmpty().let { it.zip(geometry.centers(it)) }
         }
         val reach = geometry.icon * .62f
-        return slots.find { (_, c) -> at.x in c.x - reach..c.x + reach && at.y in c.y - reach..c.y + reach * 1.4f }
+        return slots.find { (item, c) ->
+            val x = (geometry.size(item).width - geometry.icon) / 2 + reach
+            val y = (geometry.size(item).height - geometry.icon) / 2 + reach
+            at.x in c.x - x..c.x + x && at.y in c.y - y..c.y + y + reach * .4f
+        }
     }
 
     fun longPress(hit: Pair<Item, Offset>?, at: Offset) {
@@ -261,6 +334,7 @@ class HomeState(
     }
 
     fun pickUp(item: Item, at: Offset, center: Offset) {
+        opening?.cancel()
         if (menu != null) closeMenu()
         haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         editing = true
@@ -268,6 +342,7 @@ class HomeState(
         grab = center - at
         dragAt = center
         base = layout()
+        lastSlot = null
         scope.launch { lift.animateTo(1f, Motion.bouncy()) }
     }
 
@@ -286,15 +361,19 @@ class HomeState(
         if (at.x > g.width - edge && (pager.currentPage < pager.pageCount - 1 || layout().pages.last().any { it.id != item.id })) return Hover.Turn(1)
         val inDock = at.y > g.dockTop
         val list = if (inDock) layout().dock else layout().pages.getOrNull(pager.currentPage).orEmpty()
-        val index = if (inDock) list.indices.minByOrNull { kotlin.math.abs(g.dockCell(it, list.size).x - at.x) } ?: 0 else g.pageIndex(at)
+        // A widget goes where its top left cell is, not where the finger holds it.
+        val slot = g.slotAt(if (item is WidgetItem) dragAt - Offset((item.w - 1) * g.cellWidth, (item.h - 1) * g.cellHeight) / 2f else at)
+        if (item is WidgetItem && (inDock || slot == lastSlot)) return null
+        val index = if (inDock) list.indices.minByOrNull { kotlin.math.abs(g.dockCell(it, list.size).x - at.x) } ?: 0
+        else list.zip(list.slots()).indexOfFirst { (other, first) -> slot in other.cells(first) }.takeIf { it >= 0 } ?: list.size
         val there = list.getOrNull(index)
         if (there?.id == item.id) return null
-        val center = if (inDock) g.dockCell(index, list.size) else g.pageCell(index)
-        if (there != null && item is AppItem && (at - center).getDistance() < g.icon * .38f) return Hover.Merge(there.id)
+        val center = if (inDock) g.dockCell(index, list.size) else g.centers(list).getOrElse(index) { at }
+        if (there != null && there !is WidgetItem && item is AppItem && (at - center).getDistance() < g.icon * .38f) return Hover.Merge(there.id)
         if (inDock) return if (list.any { it.id == item.id } || list.size < DOCK_SIZE) Hover.Dock(index + if (there != null && at.x > center.x && list.none { it.id == item.id }) 1 else 0) else null
         // Past the last icon there is only "at the end"; already being there is nothing to do.
         if (there == null && list.lastOrNull()?.id == item.id) return null
-        return Hover.Page(index)
+        return Hover.Page(index, slot)
     }
 
     /** How long a hover must hold before it happens, so icons do not scatter as the finger passes over. */
@@ -314,13 +393,14 @@ class HomeState(
         val page = pager.currentPage
         when (target) {
             is Hover.Merge -> { mergeTarget = target.id; haptics.performHapticFeedback(HapticFeedbackType.SegmentTick); return }
-            is Hover.Page -> setLayout(current.removeApp(item.id).insert(item, page, target.index))
+            is Hover.Page -> { lastSlot = target.slot; setLayout(current.removeApp(item.id).insert(item, page, target.index)) }
             is Hover.Dock -> setLayout(current.removeApp(item.id).insertDock(item, target.index))
             is Hover.Turn -> {
-                setLayout(current.removeApp(item.id).insert(item, page + target.by, PAGE_SIZE))
+                lastSlot = null
+                setLayout(current.removeApp(item.id).insert(item, page + target.by, Int.MAX_VALUE))
                 scope.launch { pager.animateScrollToPage(page + target.by, animationSpec = Motion.smooth()) }
             }
-            Hover.LeaveFolder -> { closeFolder(); setLayout(current.removeApp(item.id).insert(item, page, PAGE_SIZE)) }
+            Hover.LeaveFolder -> { closeFolder(); setLayout(current.removeApp(item.id).insert(item, page, Int.MAX_VALUE)) }
         }
         haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
         hover = null
@@ -353,6 +433,6 @@ class HomeState(
         if (folderOpen) return current.folder(folder)?.apps?.indexOf(id)?.takeIf { it >= 0 }?.let { g.folderCell(it % FOLDER_PAGE) }
         fun List<Item>.slot() = indexOfFirst { it.id == target || it is FolderItem && id in it.apps }.takeIf { it >= 0 }
         return current.dock.slot()?.let { g.dockCell(it, current.dock.size) }
-            ?: current.pages.getOrNull(pager.targetPage)?.slot()?.let(g::pageCell)
+            ?: current.pages.getOrNull(pager.targetPage)?.let { page -> page.slot()?.let { g.centers(page)[it] } }
     }
 }

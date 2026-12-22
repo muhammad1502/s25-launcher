@@ -1,7 +1,7 @@
 # S25 Launcher
 
 A personal home screen for the Galaxy S25 Ultra (Android 15 or newer) with an iOS-inspired look: Liquid Glass dock and
-panels, spring animations, folders, wiggle mode and pull-down search. No ads, no tracking, no internet permission.
+panels, spring animations, folders, wiggle mode, widgets, app shortcuts and search. No ads, no tracking, no internet permission.
 
 ## Install
 
@@ -19,9 +19,10 @@ Optional, over USB debugging: compile the app fully now instead of letting the p
 
 ## Use
 
-- Swipe down, or tap Search: every app, including those taken off Home.
-- Hold an app: menu. Keep moving: carry it. Drop it on another app: folder.
-- Hold an empty spot: edit Home, change the wallpaper of Home or of Home and the lock screen.
+- Swipe up, or tap Search: every app, including those taken off Home. Swipe down: the phone's own notifications.
+- Hold an app: menu, with the shortcuts the app offers. Keep moving: carry it. Drop it on another app: folder.
+- Hold an empty spot: edit Home. Customize adds any widget on the phone, or sets the wallpaper of Home, or of Home and
+  the lock screen. Drag a widget's corner to resize it.
 
 ## Motion
 

@@ -1,5 +1,6 @@
 package io.github.muhammad1502.launcher
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -32,7 +33,8 @@ object Style {
 
     val Ink = Color.White
     val Quiet = Color.White.copy(alpha = .7f)
-    val Destructive = Color(0xFFFF8A80)
+    val DarkInk = Color(0xFF1D1D1F)
+    val Destructive = Color(0xFFFFB4AB)
     val Badge = Color(0xFFD8D8DC)
     val BadgeInk = Color(0xFF2C2C2E)
     /** Over glass with text on it: keeps white text above 4.5:1 even on a white wallpaper. */
@@ -52,11 +54,17 @@ object Style {
     )
 }
 
+/** The color of text that sits on the wallpaper itself: dark when the wallpaper is bright. */
+val LocalInk = compositionLocalOf { Style.Ink }
+
+/** This style in [ink]. The shadow is only for white text. */
+fun TextStyle.on(ink: Color) = if (ink == Style.Ink) this else copy(color = ink, shadow = null)
+
 /** Page dots, squeezed together when there are too many for the space. */
-fun DrawScope.pageDots(count: Int, position: Float) {
+fun DrawScope.pageDots(count: Int, position: Float, ink: Color = Style.Ink) {
     val step = minOf(12.dp.toPx(), size.width / count)
     repeat(count) { i ->
         val near = (1 - (i - position).absoluteValue).coerceIn(0f, 1f)
-        drawCircle(Style.Ink.copy(alpha = .4f + .6f * near), step * .27f, Offset(center.x + (i - (count - 1) / 2f) * step, center.y))
+        drawCircle(ink.copy(alpha = .4f + .6f * near), step * .27f, Offset(center.x + (i - (count - 1) / 2f) * step, center.y))
     }
 }

@@ -9,8 +9,8 @@ class LayoutTest {
     private fun keys(range: IntRange) = range.map { "app$it" }
 
     @Test fun `new apps fill pages and a full page overflows to the next`() {
-        val layout = Layout().reconcile(keys(1..PAGE_SIZE + 2))
-        assertEquals(listOf(PAGE_SIZE, 2), layout.pages.map { it.size })
+        val layout = Layout().reconcile(keys(1..(COLUMNS * ROWS) + 2))
+        assertEquals(listOf((COLUMNS * ROWS), 2), layout.pages.map { it.size })
         val moved = layout.remove("app26").insert(AppItem("app26"), 0, 0)
         assertEquals("app26", moved.pages[0][0].id)
         assertEquals(listOf("app24", "app25"), moved.pages[1].map { it.id })
@@ -41,6 +41,33 @@ class LayoutTest {
 
     @Test fun `a saved layout without pages still works`() {
         assertEquals(1, Layout.fromJson("""{"pages":[],"dock":[],"known":[]}""").reconcile(listOf("a")).items.size)
+    }
+
+    @Test fun `icons flow around a widget`() {
+        val page = listOf(AppItem("a"), WidgetItem(1, 4, 2), AppItem("b"))
+        assertEquals(listOf(Slot(0, 0), Slot(0, 1), Slot(1, 0)), page.slots())
+    }
+
+    @Test fun `a widget that grows pushes icons to the next page and none get lost`() {
+        val keys = (1..20).map { "app$it" }
+        val layout = Layout().reconcile(keys).addWidget(WidgetItem(1, 2, 2), 0)
+        assertEquals(1, layout.pages.size)
+        val grown = layout.resize(WidgetItem(1, 4, 4))
+        assertTrue(grown.pages.all { it.fits() })
+        assertEquals(keys, grown.pages.flatten().filterIsInstance<AppItem>().map { it.id })
+    }
+
+    @Test fun `a widget on a full page leaves that page alone`() {
+        val layout = Layout().reconcile((1..24).map { "app$it" })
+        val next = layout.addWidget(WidgetItem(1, 2, 2), 0)
+        assertEquals(layout.pages[0], next.pages[0])
+        assertEquals(listOf(WidgetItem(1, 2, 2)), next.pages[1])
+    }
+
+    @Test fun `widgets survive saving and new apps arriving`() {
+        val layout = Layout().addWidget(WidgetItem(7, 2, 3), 0).reconcile(listOf("a"))
+        assertEquals(layout, Layout.fromJson(layout.toJson()))
+        assertTrue(WidgetItem(7, 2, 3) in layout.reconcile(listOf("a", "b")).pages[0])
     }
 
     @Test fun `dock holds four`() {

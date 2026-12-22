@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import android.app.WallpaperManager
+import android.content.pm.ShortcutInfo
 import java.io.File
 import kotlin.math.max
 
@@ -113,13 +114,39 @@ private fun maskedIcon(icon: Drawable, size: Int): Bitmap {
     return bitmap
 }
 
+/** Something an app offers directly, such as "New message". */
+class Shortcut(val info: ShortcutInfo, val label: String, val icon: ImageBitmap?)
+
+/** Slow. Empty until this is the default home app: Android shows shortcuts to no other. */
+fun loadShortcuts(context: Context, app: App): List<Shortcut> = runCatching {
+    val launcherApps = context.getSystemService(LauncherApps::class.java)
+    if (!launcherApps.hasShortcutHostPermission()) return emptyList()
+    val query = LauncherApps.ShortcutQuery().setActivity(app.info.componentName)
+        .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST)
+    launcherApps.getShortcuts(query, app.info.user).orEmpty()
+        .sortedWith(compareBy({ !it.isDeclaredInManifest }, { it.rank })).take(4)
+        .map {
+            val icon = launcherApps.getShortcutIconDrawable(it, context.resources.displayMetrics.densityDpi)
+            Shortcut(it, it.shortLabel.toString(), icon?.let { drawable -> draw(drawable, 96).asImageBitmap() })
+        }
+}.getOrDefault(emptyList())
+
+/** [bright] when dark text reads better on it than white. */
+class Picture(val image: ImageBitmap, val bright: Boolean)
+
+private fun isBright(image: ImageBitmap): Boolean {
+    val small = image.asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false).let { Bitmap.createScaledBitmap(it, 16, 16, true) }
+    val pixels = IntArray(256).also { small.getPixels(it, 0, 16, 0, 0, 16, 16) }
+    return pixels.map { Color.luminance(it) }.average() > .45
+}
+
 private fun wallpaperFile(context: Context) = File(context.filesDir, "wallpaper")
 
-fun loadWallpaper(context: Context): ImageBitmap? =
-    wallpaperFile(context).takeIf { it.exists() }?.let { runCatching { decode(context, ImageDecoder.createSource(it), ImageDecoder.ALLOCATOR_HARDWARE) }.getOrNull() }
+fun loadWallpaper(context: Context): Picture? =
+    wallpaperFile(context).takeIf { it.exists() }?.let { runCatching { decode(context, ImageDecoder.createSource(it), ImageDecoder.ALLOCATOR_HARDWARE).let { image -> Picture(image, isBright(image)) } }.getOrNull() }
 
 /** Copies the picked photo, so it survives the original being deleted. */
-fun saveWallpaper(context: Context, uri: Uri): ImageBitmap {
+fun saveWallpaper(context: Context, uri: Uri): Picture {
     val image = decode(context, ImageDecoder.createSource(context.contentResolver, uri), ImageDecoder.ALLOCATOR_SOFTWARE)
     val temp = File(context.filesDir, "wallpaper.tmp")
     temp.outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 95, it) }

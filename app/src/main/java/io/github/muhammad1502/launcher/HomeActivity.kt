@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -43,6 +44,7 @@ class HomeActivity : ComponentActivity() {
     private val stale = mutableSetOf<String>()
     private val reload = Channel<Unit>(Channel.CONFLATED)
     private var home: HomeState? = null
+    private val widgets by lazy { Widgets(this) { id, info -> home?.addWidget(id, info) } }
 
     private val packages = object : LauncherApps.Callback() {
         override fun onPackageRemoved(name: String, user: UserHandle) = changed(name)
@@ -75,12 +77,14 @@ class HomeActivity : ComponentActivity() {
             addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
         })
 
+        widgets.pending = savedInstanceState?.getInt("widget") ?: 0
+
         setContent {
             val scope = rememberCoroutineScope()
             val view = LocalView.current
             val haptics = LocalHapticFeedback.current
             val pager = rememberPagerState { layout.pages.size }
-            val state = remember { HomeState(view, scope, pager, haptics, { layout }, ::save).also { home = it } }
+            val state = remember { HomeState(view, scope, pager, haptics, widgets, { layout }, ::save).also { home = it } }
 
             LaunchedEffect(Unit) {
                 launch { state.wallpaper = withContext(Dispatchers.IO) { loadWallpaper(this@HomeActivity) } }
@@ -95,10 +99,14 @@ class HomeActivity : ComponentActivity() {
                     val first = layout.known.isEmpty()
                     var next = layout.reconcile(apps.map { it.key })
                     if (first) next = next.withDefaultDock(apps)
+                    // Widgets whose app is gone leave too.
+                    next = next.items.filterIsInstance<WidgetItem>().filter { widgets.info(it.widget) == null }.fold(next) { l, item -> l.remove(item.id) }
                     if (next != layout) save(next)
                     if (!state.editing) state.dropEmptyPages()
                 }
             }
+            val bright = state.wallpaper?.bright == true
+            LaunchedEffect(bright) { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = bright }
             LifecycleResumeEffect(Unit) {
                 state.returned()
                 onPauseOrDispose {}
@@ -119,7 +127,10 @@ class HomeActivity : ComponentActivity() {
     }
 
     private fun save(next: Layout) {
+        fun Layout.widgets() = items.filterIsInstance<WidgetItem>().map { it.widget }.toSet()
+        val gone = layout.widgets() - next.widgets()
         layout = next
+        if (gone.isNotEmpty()) widgets.keepOnly(next.widgets())
         prefs.edit().putString("layout", next.toJson()).apply()
     }
 
@@ -140,8 +151,25 @@ class HomeActivity : ComponentActivity() {
         if (hasWindowFocus()) home?.goHome()
     }
 
+    @Deprecated("Widgets still answer this way")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        widgets.onResult(requestCode, resultCode == RESULT_OK)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("widget", widgets.pending)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        widgets.start()
+    }
+
     override fun onStop() {
         super.onStop()
+        widgets.stop()
         home?.left()
     }
 

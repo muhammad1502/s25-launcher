@@ -51,7 +51,12 @@ object Motion {
 fun rubberBand(x: Float, size: Float) = (1 - 1 / (abs(x) * .55f / size + 1)) * size * sign(x)
 
 /** Replaces Android's overscroll stretch with a rubber band that springs back, and that a finger can catch mid-bounce. */
-class RubberBand(private val vertical: Boolean = false, private val size: () -> Float) : NestedScrollConnection {
+class RubberBand(
+    private val vertical: Boolean = false,
+    /** Called when let go, with how far it was pulled. */
+    private val released: (Float) -> Unit = {},
+    private val size: () -> Float,
+) : NestedScrollConnection {
     private var pull by mutableFloatStateOf(0f)
     private var back: Job? = null
     val offset get() = rubberBand(pull, size())
@@ -80,6 +85,7 @@ class RubberBand(private val vertical: Boolean = false, private val size: () -> 
 
     override suspend fun onPreFling(available: Velocity): Velocity {
         if (pull == 0f) return Velocity.Zero
+        released(pull)
         release(if (vertical) available.y else available.x)
         return available
     }
