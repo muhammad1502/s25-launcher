@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
@@ -75,7 +74,7 @@ fun rememberTiltLight(still: () -> Boolean): FloatState {
     return angle
 }
 
-/** True in battery saver or with high contrast turned on: glass becomes a plain dark surface, which costs nothing to draw. */
+/** True in battery saver or with high contrast turned on: glass becomes a plain surface, which costs nothing to draw. */
 val LocalSolid = compositionLocalOf { false }
 
 @Composable
@@ -109,27 +108,28 @@ fun Modifier.glass(
 ): Modifier {
     val light = LocalLight.current
     val solid = LocalSolid.current
+    val theme = Style.theme
     return drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
             val p = presence().coerceIn(0f, 1f)
-            // More color, and darker: Apple advises 35% over bright content, so white text stays readable.
+            // More color, and darker under white text: Apple advises 35% over bright content. Brighter under dark text.
             val dim = if (clear) .08f else .35f
-            colorControls(brightness = -dim / 2 * p, contrast = 1 - dim * p, saturation = 1 + .5f * p)
+            colorControls(brightness = theme.towards * dim / 2 * p, contrast = 1 - dim * p, saturation = 1 + .5f * p)
             if (solid) return@drawBackdrop
-            blur(4.dp.toPx() * thickness * thickness * p)
-            lens(12.dp.toPx() * thickness * p, 24.dp.toPx() * thickness * p, depthEffect = thickness >= 2f)
+            blur(Style.GlassBlur.toPx() * thickness * thickness * p)
+            lens(Style.GlassRim.toPx() * thickness * p, Style.GlassBend.toPx() * thickness * p, depthEffect = thickness >= 2f)
         },
-        highlight = { Highlight(width = 1.dp, blurRadius = .5.dp * thickness, alpha = presence().coerceIn(0f, 1f), style = HighlightStyle.Default(angle = light.floatValue)) },
-        shadow = { Shadow(radius = 16.dp * thickness, color = Color.Black.copy(alpha = .1f * thickness), alpha = presence().coerceIn(0f, 1f)) },
+        highlight = { Highlight(width = Style.GlassEdge, blurRadius = Style.GlassEdgeBlur * thickness, alpha = presence().coerceIn(0f, 1f), style = HighlightStyle.Default(angle = light.floatValue)) },
+        shadow = { Shadow(radius = Style.GlassShadow * thickness, color = Style.Shade.copy(alpha = .1f * thickness), alpha = presence().coerceIn(0f, 1f)) },
         layerBlock = layer,
         onDrawBackdrop = { draw ->
             val s = 1 / parentScale()
             scale(s, s, Offset.Zero) { draw() }
         },
         onDrawSurface = {
-            drawRect(if (solid) Style.Solid else if (clear) Style.ClearTint else Style.RegularTint, alpha = presence().coerceIn(0f, 1f))
+            drawRect(if (solid) theme.solid else if (clear) theme.clearTint else theme.regularTint, alpha = presence().coerceIn(0f, 1f))
             glow?.invoke(this)
         },
     )
@@ -153,7 +153,7 @@ fun GlassButton(
             .glass(
                 backdrop, Style.PillShape, presence = presence,
                 layer = {
-                    val grow = press.value * 5.dp.toPx() / size.height
+                    val grow = press.value * Motion.ButtonSwell.toPx() / size.height
                     val reach = size.minDimension
                     val x = tanh(pull.value.x / reach * .3f)
                     val y = tanh(pull.value.y / reach * .3f)
@@ -166,7 +166,7 @@ fun GlassButton(
                 glow = {
                     if (press.value > 0f) drawRect(
                         Brush.radialGradient(
-                            listOf(Color.White.copy(alpha = .28f * press.value.coerceIn(0f, 1f)), Color.Transparent),
+                            listOf(Style.Glow.copy(alpha = Style.Glow.alpha * press.value.coerceIn(0f, 1f)), Color.Transparent),
                             center = touch.value, radius = size.maxDimension * (.2f + press.value.coerceIn(0f, 1f)),
                         ),
                         blendMode = BlendMode.Plus,

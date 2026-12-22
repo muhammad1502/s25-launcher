@@ -20,6 +20,7 @@ import android.net.Uri
 import android.os.UserManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -41,7 +42,7 @@ class App(val key: String, val label: String, val info: LauncherActivityInfo, va
  * Every launchable app in every profile (work profile included), sorted by name. Slow: call off the main thread.
  * Apps in [keep] are reused as they are.
  */
-suspend fun loadApps(context: Context, iconPx: Int, ownIcons: Boolean, keep: Map<String, App>): List<App> = coroutineScope {
+suspend fun loadApps(context: Context, iconPx: Int, ownIcons: Boolean, dark: Boolean, keep: Map<String, App>): List<App> = coroutineScope {
     val launcherApps = context.getSystemService(LauncherApps::class.java)
     val users = context.getSystemService(UserManager::class.java)
     launcherApps.profiles
@@ -52,7 +53,7 @@ suspend fun loadApps(context: Context, iconPx: Int, ownIcons: Boolean, keep: Map
                 val key = "${info.componentName.flattenToString()}#${users.getSerialNumberForUser(info.user)}"
                 keep[key]?.let { return@async it }
                 val icon = BitmapDrawable(context.resources, maskedIcon(iconPx) { canvas ->
-                    if (!ownIcons || !drawArtwork(context, info.componentName.packageName, canvas, iconPx)) drawAppIcon(info.getIcon(0), canvas, iconPx)
+                    if (!ownIcons || !drawArtwork(context, info.componentName.packageName, canvas, iconPx, dark)) drawAppIcon(info.getIcon(0), canvas, iconPx, dark && ownIcons)
                 })
                 val badged = context.packageManager.getUserBadgedIcon(icon, info.user) // unchanged for the main profile
                 App(key, info.label.toString(), info, draw(badged, iconPx).onGpu().asImageBitmap())
@@ -82,13 +83,23 @@ private fun iconPath(size: Int): Path =
         else -> Path().apply { addRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * .225f, size * .225f, Path.Direction.CW) }
     }
 
-private fun drawAppIcon(icon: Drawable, canvas: Canvas, size: Int) {
-    if (icon !is AdaptiveIconDrawable) return drawOldIcon(icon, canvas, size)
-    val bleed = (size * AdaptiveIconDrawable.getExtraInsetFraction()).toInt()
-    listOfNotNull(icon.background, icon.foreground).forEach {
-        it.setBounds(-bleed, -bleed, size + bleed, size + bleed)
-        it.draw(canvas)
-    }
+private fun drawAppIcon(icon: Drawable, canvas: Canvas, size: Int, dark: Boolean) {
+    val flat = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    var back: Bitmap? = null
+    if (icon is AdaptiveIconDrawable) {
+        val bleed = (size * AdaptiveIconDrawable.getExtraInsetFraction()).toInt()
+        fun Drawable.on(bitmap: Bitmap) = Canvas(bitmap).let { setBounds(-bleed, -bleed, size + bleed, size + bleed); draw(it) }
+        drawPlate(Canvas(flat), size, false) // some apps leave the background out
+        icon.background?.on(flat)
+        if (dark) back = flat.copy(Bitmap.Config.ARGB_8888, false)
+        icon.foreground?.on(flat)
+    } else drawOldIcon(icon, Canvas(flat), size)
+
+    fun Bitmap.pixels() = IntArray(size * size).also { getPixels(it, 0, size, 0, 0, size, size) }
+    val drawing = if (dark) darkDrawing(flat.pixels(), back?.pixels(), size) else null
+    if (drawing == null) return canvas.drawBitmap(flat, 0f, 0f, null)
+    drawPlate(canvas, size, true)
+    canvas.drawBitmap(Bitmap.createBitmap(drawing, size, size, Bitmap.Config.ARGB_8888), 0f, 0f, null)
 }
 
 private fun maskedIcon(size: Int, drawArt: (Canvas) -> Unit): Bitmap {
@@ -100,10 +111,9 @@ private fun maskedIcon(size: Int, drawArt: (Canvas) -> Unit): Bitmap {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     paint.shader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     canvas.drawPath(shape, paint)
-    // The bright edge iOS 26 puts on icons: light from the top left, a fainter return at the bottom right.
     paint.shader = LinearGradient(
         0f, 0f, size.toFloat(), size.toFloat(),
-        intArrayOf(0x8CFFFFFF.toInt(), 0x0DFFFFFF, 0x0DFFFFFF, 0x4DFFFFFF), floatArrayOf(0f, .4f, .65f, 1f), Shader.TileMode.CLAMP,
+        Style.IconRim.map { it.toArgb() }.toIntArray(), floatArrayOf(0f, .4f, .65f, 1f), Shader.TileMode.CLAMP,
     )
     paint.style = Paint.Style.STROKE
     paint.strokeWidth = size / 48f

@@ -7,11 +7,13 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
+import android.os.Process
 import android.util.SizeF
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -23,7 +25,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 class WidgetChoice(val info: AppWidgetProviderInfo, val app: String, val label: String)
 
 /** The phone's own widgets, Samsung's included. Android draws and updates them; Home gives them a place. */
-class Widgets(private val activity: Activity, private val added: (id: Int, AppWidgetProviderInfo) -> Unit) {
+class Widgets(
+    private val activity: Activity,
+    /** Adding a widget ended; without info it was refused or failed. */
+    private val done: (id: Int, AppWidgetProviderInfo?) -> Unit,
+) {
     private val manager = AppWidgetManager.getInstance(activity)
     private val host = AppWidgetHost(activity.applicationContext, 1)
     private val views = mutableMapOf<Int, AppWidgetHostView>()
@@ -37,6 +43,11 @@ class Widgets(private val activity: Activity, private val added: (id: Int, AppWi
 
     fun info(id: Int): AppWidgetProviderInfo? = manager.getAppWidgetInfo(id)
 
+    fun find(provider: String): AppWidgetProviderInfo? {
+        val name = ComponentName.unflattenFromString(provider)
+        return manager.getInstalledProvidersForProfile(Process.myUserHandle()).find { it.provider == name }
+    }
+
     /** The live view of a widget, kept while it moves between pages. */
     fun view(id: Int): FrameLayout {
         val view = views.getOrPut(id) {
@@ -45,6 +56,9 @@ class Widgets(private val activity: Activity, private val added: (id: Int, AppWi
         (view.parent as? ViewGroup)?.removeView(view)
         return FrameLayout(activity).apply { addView(view) }
     }
+
+    /** The phone's widgets have light and dark versions too: new views pick the right one. */
+    fun restyle() = views.clear()
 
     fun resized(id: Int, width: Float, height: Float) {
         views[id]?.updateAppWidgetSize(Bundle(), listOf(SizeF(width, height)))
@@ -100,8 +114,8 @@ class Widgets(private val activity: Activity, private val added: (id: Int, AppWi
                 BIND,
             )
         } catch (e: ActivityNotFoundException) { // no permission screen on this phone
-            cancel()
             failed()
+            cancel()
         }
     }
 
@@ -138,8 +152,8 @@ class Widgets(private val activity: Activity, private val added: (id: Int, AppWi
         val id = pending
         pending = 0
         val info = info(id)
-        if (info != null) added(id, info)
-        else failed()
+        if (info == null) failed()
+        done(id, info)
     }
 
     private fun failed() = Toast.makeText(activity, "Can't add that widget", Toast.LENGTH_SHORT).show()
@@ -147,6 +161,7 @@ class Widgets(private val activity: Activity, private val added: (id: Int, AppWi
     private fun cancel() {
         host.deleteAppWidgetId(pending)
         pending = 0
+        done(0, null)
     }
 
     private companion object {

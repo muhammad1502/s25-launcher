@@ -32,18 +32,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.WeekFields
-import java.util.Locale
 
 /** The launcher's own widgets. Negative numbers, which Android never uses for the widgets it hosts. */
 enum class OwnWidget(val id: Int, val label: String, val w: Int, val h: Int, val open: Intent) {
@@ -59,12 +58,12 @@ enum class OwnWidget(val id: Int, val label: String, val w: Int, val h: Int, val
 
 @Composable
 fun OwnWidgetFace(widget: OwnWidget, size: DpSize, backdrop: Backdrop) {
-    Box(Modifier.size(size).glass(backdrop, Style.PanelShape).padding(16.dp), Alignment.Center) {
+    Box(Modifier.size(size).glass(backdrop, Style.PanelShape).padding(Style.Space4), Alignment.Center) {
         when (widget) {
             OwnWidget.Today -> TodayFace()
             OwnWidget.Clock -> ClockFace()
             OwnWidget.Month -> MonthFace()
-            OwnWidget.Battery -> BatteryRing(96.dp)
+            OwnWidget.Battery -> BatteryRing(Style.Ring)
         }
     }
 }
@@ -101,18 +100,19 @@ private fun timePattern(context: Context) = DateTimeFormatter.ofPattern(if (Date
 @Composable
 private fun TodayFace() {
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
     val now = rememberNow()
     val alarm = rememberFrom(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED) { c, _ -> c.getSystemService(AlarmManager::class.java).nextAlarmClock?.triggerTime }
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(Style.Space1)) {
             BasicText(now.format(timePattern(context)), style = Style.Clock, maxLines = 1)
-            BasicText(DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), System.currentTimeMillis()).toString(), style = Style.Button, maxLines = 1)
+            BasicText(DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), System.currentTimeMillis()).toString(), style = Style.Button, maxLines = 1)
             if (alarm != null) BasicText(
-                "Alarm " + DateFormat.format(DateFormat.getBestDateTimePattern(Locale.getDefault(), if (DateFormat.is24HourFormat(context)) "EEEHmm" else "EEEhmma"), alarm),
+                "Alarm " + DateFormat.format(DateFormat.getBestDateTimePattern(locale, if (DateFormat.is24HourFormat(context)) "EEEHmm" else "EEEhmma"), alarm),
                 style = Style.Small.copy(color = Style.Quiet), maxLines = 1,
             )
         }
-        BatteryRing(76.dp)
+        BatteryRing(Style.SmallRing)
     }
 }
 
@@ -126,14 +126,14 @@ private fun ClockFace() {
             rotate(i * 6f) {
                 drawLine(
                     if (hour) Style.Ink else Style.Ink.copy(alpha = .3f), center - Offset(0f, radius), center - Offset(0f, radius * if (hour) .88f else .94f),
-                    (if (hour) 2.5.dp else 1.dp).toPx(), StrokeCap.Round,
+                    (if (hour) Style.Line else Style.Hairline).toPx(), StrokeCap.Round,
                 )
             }
         }
-        hand((now.hour % 12 + now.minute / 60f) * 30, radius * .5f, 5.dp)
-        hand(now.minute * 6f, radius * .78f, 3.5.dp)
-        drawCircle(Style.Ink, 5.dp.toPx())
-        drawCircle(Style.Accent, 2.5.dp.toPx())
+        hand((now.hour % 12 + now.minute / 60f) * 30, radius * .5f, Style.HourHand)
+        hand(now.minute * 6f, radius * .78f, Style.MinuteHand)
+        drawCircle(Style.Ink, Style.HourHand.toPx())
+        drawCircle(Style.Accent, Style.HourHand.toPx() / 2)
     }
 }
 
@@ -143,23 +143,24 @@ private fun DrawScope.hand(degrees: Float, length: Float, width: Dp) = rotate(de
 
 @Composable
 private fun MonthFace() {
+    val locale = LocalConfiguration.current.locales[0]
     val today = rememberNow().toLocalDate()
     val measurer = rememberTextMeasurer()
     Canvas(Modifier.fillMaxSize()) {
         val first = today.withDayOfMonth(1)
-        val lead = first.get(WeekFields.of(Locale.getDefault()).dayOfWeek()) - 1
+        val lead = first.get(WeekFields.of(locale).dayOfWeek()) - 1
         val rows = (lead + today.lengthOfMonth() + 6) / 7
         val cell = Size(size.width / 7, size.height / (rows + 1.2f))
         fun write(text: String, at: Offset, style: TextStyle) {
             val measured = measurer.measure(text, style)
             drawText(measured, topLeft = at - Offset(measured.size.width / 2f, measured.size.height / 2f))
         }
-        val title = measurer.measure(today.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, Locale.getDefault()).uppercase(), Style.Small.copy(color = Style.Accent))
+        val title = measurer.measure(today.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale).uppercase(), Style.Small)
         drawText(title, topLeft = Offset(cell.width * .12f, 0f))
         for (day in 1..today.lengthOfMonth()) {
             val at = Offset(((lead + day - 1) % 7 + .5f) * cell.width, ((lead + day - 1) / 7 + 1.7f) * cell.height)
             if (day == today.dayOfMonth) drawCircle(Style.Accent, minOf(cell.width, cell.height) * .56f, at)
-            write(day.toString(), at, if (day == today.dayOfMonth) Style.Small.copy(color = Style.DarkInk) else Style.Small)
+            write(day.toString(), at, if (day == today.dayOfMonth) Style.Small.copy(color = Style.OnBright) else Style.Small)
         }
     }
 }
@@ -169,7 +170,7 @@ private fun BatteryRing(side: Dp) {
     val charge = rememberCharge()
     Box(Modifier.size(side), Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val width = 8.dp.toPx()
+            val width = Style.RingLine.toPx()
             val inset = Offset(width / 2, width / 2)
             val ring = Size(size.width - width, size.height - width)
             drawArc(Style.Ink.copy(alpha = .2f), 0f, 360f, false, inset, ring, style = Stroke(width))

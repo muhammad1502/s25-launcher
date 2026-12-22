@@ -36,6 +36,9 @@ fun Item.cells(at: Slot) = (0 until rows).flatMap { y -> (0 until columns).map {
 
 fun List<Item>.fits() = zip(slots()).all { (item, at) -> at.row + item.rows <= ROWS }
 
+/** A phone widget a layout file asks for. Android has to hand out its id before it can be a [WidgetItem]. */
+data class WantedWidget(val provider: String, val page: Int, val index: Int, val w: Int, val h: Int)
+
 /** What is on Home and where. Every app appears at most once. [known] remembers apps the user removed from Home. */
 data class Layout(
     val pages: List<List<Item>> = listOf(emptyList()),
@@ -128,8 +131,8 @@ data class Layout(
 
     fun withoutEmptyPages() = copy(pages = pages.filter { it.isNotEmpty() }.ifEmpty { listOf(emptyList()) })
 
-    /** Drops uninstalled apps and appends newly installed ones, in the order given. */
-    fun reconcile(installed: List<String>): Layout {
+    /** Drops uninstalled apps and, with [addNew], appends newly installed ones, in the order given. */
+    fun reconcile(installed: List<String>, addNew: Boolean = true): Layout {
         if (installed.isEmpty()) return this // the system returned nothing: do not wipe the user's layout
         val present = installed.toSet()
         val gone = (items.flatMap { if (it is FolderItem) it.apps else if (it is AppItem) listOf(it.id) else emptyList() } + known).distinct().filter { it !in present }
@@ -140,7 +143,7 @@ data class Layout(
             new -= heir
             layout.replaceApp(key, heir)
         }
-        return new.fold(kept) { layout, key -> layout.append(AppItem(key)) }.copy(known = present)
+        return (if (addNew) new else emptyList()).fold(kept) { layout, key -> layout.append(AppItem(key)) }.copy(known = present)
     }
 
     /** Package and profile, without the component. */
@@ -160,6 +163,30 @@ data class Layout(
                 dock = items(json.getJSONArray("dock")),
                 known = strings(json.getJSONArray("known")).toSet(),
             )
+        }
+
+        /**
+         * Reads a layout someone wrote: the saved format, where an item may also be a phone widget, named by its provider.
+         * Throws when it could not be shown as it is, because Home must never start on a broken layout.
+         */
+        fun fromFile(text: String): Pair<Layout, List<WantedWidget>> {
+            val json = JSONObject(text).put("known", JSONArray())
+            val pages = json.getJSONArray("pages")
+            val wanted = List(pages.length()) { p ->
+                val page = pages.getJSONArray(p)
+                val found = (0 until page.length()).filter { page.getJSONObject(it).has("provider") }
+                found.map { i ->
+                    val o = page.getJSONObject(i)
+                    WantedWidget(o.getString("provider"), p, i, o.getInt("w").coerceIn(1, COLUMNS), o.getInt("h").coerceIn(1, ROWS))
+                }.also { found.reversed().forEach(page::remove) }
+            }.flatten()
+            val layout = fromJson(json.toString())
+            val ids = layout.items.flatMap { if (it is FolderItem) it.apps + it.id else listOf(it.id) }
+            require(ids.size == ids.toSet().size) { "something is on Home twice" }
+            require(layout.items.none { it is FolderItem && it.apps.isEmpty() }) { "empty folder" }
+            require(layout.dock.size <= DOCK_SIZE && layout.dock.none { it is WidgetItem }) { "the dock holds $DOCK_SIZE icons" }
+            require(layout.pages.all { it.fits() }) { "a page is too full" }
+            return layout to wanted
         }
 
         private fun itemJson(item: Item) = JSONObject().put("id", item.id).apply {

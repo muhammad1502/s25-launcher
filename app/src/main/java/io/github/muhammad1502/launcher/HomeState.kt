@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -36,19 +37,19 @@ import java.util.UUID
 
 /** Where everything sits, in pixels. Drawing and hit testing both read this, so they cannot disagree. */
 class Geometry(val width: Float, val height: Float, top: Float, bottom: Float, val density: Float) {
-    private fun dp(value: Int) = value * density
-    val icon = Style.Icon.value * density
-    val side = Style.Edge.value * density
+    private val Dp.px get() = value * density
+    val icon = Style.Icon.px
+    val side = Style.Edge.px
     val cellWidth = (width - 2 * side) / COLUMNS
-    val dockHeight = icon + dp(32)
-    val dockTop = height - bottom - dp(8) - dockHeight
-    val pillHeight = Style.Pill.value * density
-    val pillTop = dockTop - dp(12) - pillHeight
-    private val gridTop = top + dp(16)
-    val cellHeight = (pillTop - dp(8) - gridTop) / ROWS
-    val folderSide = width - 2 * dp(32)
-    val folderPadding = dp(16)
-    val folderTop = (height - folderSide) / 2 - dp(20)
+    val dockHeight = icon + 2 * Style.Space4.px
+    val dockTop = height - bottom - Style.Space2.px - dockHeight
+    val pillHeight = Style.Pill.px
+    val pillTop = dockTop - Style.Space3.px - pillHeight
+    private val gridTop = top + Style.Space4.px
+    val cellHeight = (pillTop - Style.Space2.px - gridTop) / ROWS
+    val folderSide = width - 2 * Style.Space8.px
+    val folderPadding = Style.Space4.px
+    val folderTop = (height - folderSide) / 2 - Style.Space5.px
     val folderCell = (folderSide - 2 * folderPadding) / FOLDER_COLUMNS
 
     /** Widgets line up with the outer edges of the icons around them. */
@@ -264,8 +265,8 @@ class HomeState(
         try {
             launcherApps.startMainActivity(app.info.componentName, app.info.user, from, options.toBundle())
             scope.launch {
-                away.animateTo(1f, Motion.apple(.34f, 0f, Motion.FINE)) // the system's own opening animation lasts 336 ms
-                delay(500)
+                away.animateTo(1f, Motion.leave())
+                delay(Motion.NOTHING_OPENED_MS)
                 if (view.hasWindowFocus()) returned() // nothing opened
             }
         } catch (e: RuntimeException) { // uninstalled a moment ago, or its profile is locked
@@ -389,13 +390,12 @@ class HomeState(
         return Hover.Page(index, slot)
     }
 
-    /** How long a hover must hold before it happens, so icons do not scatter as the finger passes over. */
+    /** How long a hover must hold before it happens. */
     fun dwell(hover: Hover) = when (hover) {
-        is Hover.Merge -> 400L
-        is Hover.Turn -> 600L
-        Hover.LeaveFolder -> 150L
-        // Long enough to cross the rim of an icon on the way to its middle, or folders are hard to make.
-        else -> 300L
+        is Hover.Merge -> Motion.MERGE_MS
+        is Hover.Turn -> Motion.TURN_PAGE_MS
+        Hover.LeaveFolder -> Motion.LEAVE_FOLDER_MS
+        else -> Motion.REARRANGE_MS
     }
 
     /** [base], but never with fewer pages than are showing. */

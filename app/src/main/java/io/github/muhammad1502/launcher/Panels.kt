@@ -59,7 +59,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.draw.clip
@@ -68,7 +67,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 
@@ -94,7 +92,7 @@ fun FolderPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
     val focus = LocalFocusManager.current
     BasicTextField(
         name, { name = it; state.rename(folder.id, it) },
-        Modifier.offset(y = top - 64.dp).fillMaxWidth().padding(horizontal = 32.dp).graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
+        Modifier.offset(y = top - Style.FolderTitle).fillMaxWidth().padding(horizontal = Style.Space8).graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
             .semantics { contentDescription = "Folder name" },
         textStyle = Style.Title.on(LocalInk.current),
         singleLine = true, cursorBrush = SolidColor(Style.Ink),
@@ -132,15 +130,14 @@ fun FolderPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
                     key(app) {
                         val cell = geometry.folderCell(index)
                         Box(Modifier.offset(-left, -top)) {
-                            // On the panel, not on the wallpaper.
-                            CompositionLocalProvider(LocalInk provides Style.Ink) { Placed(state, AppItem(app), cell, backdrop, label = true) }
+                            Placed(state, AppItem(app), cell, backdrop, label = true)
                         }
                     }
                 }
             }
         }
         val ink = LocalInk.current
-        if (pager.pageCount > 1) Canvas(Modifier.offset(left, top + side + 16.dp).size(side, 8.dp)) {
+        if (pager.pageCount > 1) Canvas(Modifier.offset(left, top + side + Style.Space4).size(side, Style.Dots)) {
             pageDots(pager.pageCount, pager.currentPage + pager.currentPageOffsetFraction, ink)
         }
     }
@@ -150,7 +147,7 @@ private class Action(val text: String, val icon: ImageBitmap? = null, val destru
 
 /** Pops open from the icon that was held. */
 @Composable
-fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWallpaper: (alsoLock: Boolean) -> Unit) {
+fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWallpaper: (alsoLock: Boolean) -> Unit, pickLayout: () -> Unit) {
     val menu = state.menu ?: return
     val density = LocalDensity.current
     val progress = state.menuProgress
@@ -162,6 +159,7 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWall
             add(Action("Home Wallpaper") { pickWallpaper(false) })
             add(Action("Home and Lock Wallpaper") { pickWallpaper(true) })
             add(Action(if (state.ownIcons) "Original Icons" else "Matching Icons") { state.ownIcons = !state.ownIcons })
+            add(Action("Load Layout") { pickLayout() })
             return@buildList
         }
         menu.shortcuts.forEach { add(Action(it.label, it.icon) { state.openShortcut(it) }) }
@@ -191,9 +189,9 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWall
         else Icon(state, menu.item, icon, backdrop, label = false, onClick = { state.closeMenu() })
     }
 
-    val width = 248.dp
-    val height = Style.Row * actions.size + 16.dp
-    val gap = 16.dp + whole.height / 2
+    val width = Style.MenuWidth
+    val height = Style.Row * actions.size + Style.Space2 * 2
+    val gap = Style.Space4 + whole.height / 2
     val x = with(density) { menu.center.x.toDp() }
     val y = with(density) { menu.center.y.toDp() }
     val screen = with(density) { geometry.width.toDp() }
@@ -201,7 +199,7 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWall
     val below = y + gap + height < with(density) { geometry.dockTop.toDp() }
     Column(
         Modifier
-            .offset(left, (if (below) y + gap else y - gap - height).coerceIn(48.dp, with(density) { geometry.height.toDp() } - 48.dp - height)) // a tall widget leaves room on neither side
+            .offset(left, (if (below) y + gap else y - gap - height).coerceIn(Style.ScreenMargin, with(density) { geometry.height.toDp() } - Style.ScreenMargin - height)) // a tall widget leaves room on neither side
             .size(width, height)
             .glass(
                 backdrop, Style.PanelShape, thickness = 2f, presence = { progress.value },
@@ -213,20 +211,20 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWall
                     alpha = (progress.value * 3).coerceIn(0f, 1f)
                 },
             )
-            .padding(vertical = 8.dp),
+            .padding(vertical = Style.Space2),
     ) {
         actions.forEach { action ->
             Row(
                 Modifier.fillMaxWidth().height(Style.Row).clickable(null, null) {
                     if (progress.targetValue == 1f) { state.closeMenu(); action.run() } // not again while it closes
-                }.padding(horizontal = 20.dp),
-                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+                }.padding(horizontal = Style.Space5),
+                Arrangement.spacedBy(Style.Space3), Alignment.CenterVertically,
             ) {
                 BasicText(
                     action.text, Modifier.weight(1f), if (action.destructive) Style.Body.copy(color = Style.Destructive) else Style.Body,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                if (action.icon != null) Image(action.icon, null, Modifier.size(24.dp).clip(Style.iconShape(24.dp)))
+                if (action.icon != null) Image(action.icon, null, Modifier.size(Style.SmallIcon).clip(Style.iconShape(Style.SmallIcon)))
             }
         }
     }
@@ -245,7 +243,7 @@ fun Search(state: HomeState, backdrop: Backdrop) {
     val focusManager = LocalFocusManager.current
     val grid = rememberLazyGridState()
     // Pulled down past the top it closes, like the app list of any Android launcher.
-    val near = with(LocalDensity.current) { 80.dp.toPx() }
+    val near = with(LocalDensity.current) { Motion.PullToClose.toPx() }
     val band = remember { RubberBand(vertical = true, released = { if (it > near) state.settleSearch(false) }) { state.geometry.height } }
     LaunchedEffect(state.searching, visible) {
         if (state.searching && visible && state.typing) focus.requestFocus()
@@ -268,13 +266,13 @@ fun Search(state: HomeState, backdrop: Backdrop) {
                 translationY = band.offset
             },
             state = grid, overscrollEffect = null,
-            contentPadding = PaddingValues(Style.Edge), verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(Style.Edge), verticalArrangement = Arrangement.spacedBy(Style.Space4),
         ) {
             items(apps, key = { it.key }) { app ->
                 var center by remember { mutableStateOf(Offset.Zero) }
                 val menu = { focusManager.clearFocus(); state.openMenu(AppItem(app.key), center) }
                 Box(
-                    Modifier.animateItem(placementSpec = Motion.snappy()).height(icon + 24.dp).onGloballyPositioned { center = it.boundsInRoot().topCenter + Offset(0f, state.geometry.icon / 2) }
+                    Modifier.animateItem(placementSpec = Motion.snappy()).height(icon + Style.Space6).onGloballyPositioned { center = it.boundsInRoot().topCenter + Offset(0f, state.geometry.icon / 2) }
                         .combinedClickable(null, null, onLongClick = menu, hapticFeedbackEnabled = false) { open(app, center) },
                     Alignment.TopCenter,
                 ) { Icon(state, AppItem(app.key), icon, backdrop, label = true, hold = true, onMenu = menu, onClick = { open(app, center) }) }
@@ -293,14 +291,14 @@ private fun Modifier.sheet(open: Boolean, progress: Animatable<Float, AnimationV
     .fillMaxSize()
     .then(if (open) Modifier.pointerInput(Unit) {} else Modifier) // keeps taps from reaching Home below
     .statusBarsPadding().navigationBarsPadding().imePadding()
-    .graphicsLayer { translationY = (1 - progress.value) * 60.dp.toPx() }
+    .graphicsLayer { translationY = (1 - progress.value) * Motion.SheetRise.toPx() }
 
 @Composable
 private fun SearchBar(
     query: String, onQuery: (String) -> Unit, hint: String, backdrop: Backdrop, progress: Animatable<Float, AnimationVector1D>,
     modifier: Modifier = Modifier, onGo: () -> Unit = {}, onClose: () -> Unit,
-) = Row(Modifier.padding(Style.Edge, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    Box(Modifier.weight(1f).height(Style.Row).glass(backdrop, Style.PillShape, presence = { progress.value }).padding(horizontal = 20.dp), Alignment.CenterStart) {
+) = Row(Modifier.padding(Style.Edge, Style.Space2), Arrangement.spacedBy(Style.Space2), Alignment.CenterVertically) {
+    Box(Modifier.weight(1f).height(Style.Row).glass(backdrop, Style.PillShape, presence = { progress.value }).padding(horizontal = Style.Space5), Alignment.CenterStart) {
         if (query.isEmpty()) BasicText(hint, Modifier.graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }, style = Style.Body.copy(color = Style.Quiet))
         BasicTextField(
             query, onQuery, modifier.fillMaxWidth().semantics { contentDescription = hint },
@@ -309,9 +307,9 @@ private fun SearchBar(
         )
     }
     GlassButton(onClose, backdrop, Modifier.size(Style.Row).semantics { contentDescription = "Close" }, presence = { progress.value }) {
-        Canvas(Modifier.size(14.dp).graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }) {
-            drawLine(Style.Ink, Offset.Zero, Offset(size.width, size.height), 2.dp.toPx())
-            drawLine(Style.Ink, Offset(size.width, 0f), Offset(0f, size.height), 2.dp.toPx())
+        Canvas(Modifier.size(Style.Cross).graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }) {
+            drawLine(Style.Ink, Offset.Zero, Offset(size.width, size.height), Style.Line.toPx())
+            drawLine(Style.Ink, Offset(size.width, 0f), Offset(0f, size.height), Style.Line.toPx())
         }
     }
 }
@@ -330,14 +328,14 @@ fun WidgetPicker(state: HomeState, backdrop: Backdrop) {
     Column(Modifier.sheet(state.picking, progress)) {
         LazyVerticalGrid(
             GridCells.Fixed(2), Modifier.weight(1f).graphicsLayer { alpha = (progress.value * 1.5f - .5f).coerceIn(0f, 1f) },
-            contentPadding = PaddingValues(Style.Edge), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(Style.Edge), verticalArrangement = Arrangement.spacedBy(Style.Space4), horizontalArrangement = Arrangement.spacedBy(Style.Space4),
         ) {
             // Each of these can be on Home once.
             val own = OwnWidget.entries.filter { it.label.contains(query.trim(), true) && state.layout().item(it.item.id) == null }
             items(own, span = { GridItemSpan(if (it.w > 2) maxLineSpan else 1) }) { widget ->
                 val size = with(LocalDensity.current) { state.geometry.size(widget.item).toDpSize() }
                 Column(
-                    Modifier.clickable(null, null, role = Role.Button) { state.addWidget(widget.item) }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+                    Modifier.clickable(null, null, role = Role.Button) { state.addWidget(widget.item) }, Arrangement.spacedBy(Style.Space2), Alignment.CenterHorizontally,
                 ) {
                     OwnWidgetFace(widget, size, backdrop)
                     BasicText(widget.label, style = Style.Label.on(ink))
@@ -346,12 +344,12 @@ fun WidgetPicker(state: HomeState, backdrop: Backdrop) {
             apps.forEach { (app, choices) ->
                 item(span = { GridItemSpan(maxLineSpan) }) { BasicText(app, style = Style.Button.on(ink)) }
                 items(choices) { choice ->
-                    val picture by produceState<ImageBitmap?>(null, choice) { value = withContext(Dispatchers.IO) { state.widgets.preview(choice.info) } }
+                    val picture by produceState<ImageBitmap?>(null, choice, Style.dark) { value = withContext(Dispatchers.IO) { state.widgets.preview(choice.info) } }
                     val (w, h) = state.geometry.span(choice.info)
                     Column(
-                        Modifier.clickable(null, null, role = Role.Button) { state.widgets.add(choice.info) }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
+                        Modifier.clickable(null, null, role = Role.Button) { state.widgets.add(choice.info) }, Arrangement.spacedBy(Style.Space1), Alignment.CenterHorizontally,
                     ) {
-                        Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { picture?.let { Image(it, null, Modifier.fillMaxSize()) } }
+                        Box(Modifier.fillMaxWidth().height(Style.WidgetPreview), Alignment.Center) { picture?.let { Image(it, null, Modifier.fillMaxSize()) } }
                         BasicText(choice.label, style = Style.Label.on(ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         BasicText("$w × $h", style = Style.Label.on(ink))
                     }

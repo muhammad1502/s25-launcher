@@ -10,13 +10,16 @@ import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import androidx.compose.ui.graphics.toArgb
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-private class Art(val glyph: Int, val top: Int, val bottom: Int)
+/** [night] colors the glyph in the dark theme, where the color moves from the plate to the drawing, as in iOS. */
+private class Art(val glyph: Int, val top: Int, val bottom: Int, val night: Int)
 
-private fun art(glyph: Int, top: Long, bottom: Long) = Art(glyph, (0xFF000000 or top).toInt(), (0xFF000000 or bottom).toInt())
+private fun art(glyph: Int, top: Long, bottom: Long, night: Long = top) =
+    Art(glyph, (0xFF000000 or top).toInt(), (0xFF000000 or bottom).toInt(), (0xFF000000 or night).toInt())
 
 /**
  * Matching icons for the phone's own apps. Apps with a brand of their own, such as WhatsApp or YouTube, keep their icon.
@@ -26,10 +29,10 @@ private val ARTWORK: Map<String, Art> = buildMap {
     fun put(art: Art, vararg packages: String) = packages.forEach { put(it, art) }
     put(art(R.drawable.glyph_call, 0x62E06C, 0x23B33A), "com.samsung.android.dialer", "com.google.android.dialer", "com.android.dialer")
     put(art(R.drawable.glyph_chat_bubble, 0x5AB6FF, 0x1673F0), "com.samsung.android.messaging", "com.google.android.apps.messaging", "com.android.messaging")
-    put(art(R.drawable.glyph_photo_camera, 0x5A5A60, 0x242428), "com.sec.android.app.camera", "com.android.camera2")
-    put(art(R.drawable.glyph_settings, 0xA3A3AA, 0x62626A), "com.android.settings")
+    put(art(R.drawable.glyph_photo_camera, 0x5A5A60, 0x242428, 0xE5E5EA), "com.sec.android.app.camera", "com.android.camera2")
+    put(art(R.drawable.glyph_settings, 0xA3A3AA, 0x62626A, 0xC7C7CC), "com.android.settings")
     put(art(R.drawable.glyph_photo_library, 0xFF8FAE, 0xEE3A70), "com.sec.android.gallery3d", "com.android.gallery3d")
-    put(art(R.drawable.glyph_schedule, 0x3A3A3E, 0x0E0E10), "com.sec.android.app.clockpackage", "com.google.android.deskclock", "com.android.deskclock")
+    put(art(R.drawable.glyph_schedule, 0x3A3A3E, 0x0E0E10, 0xE5E5EA), "com.sec.android.app.clockpackage", "com.google.android.deskclock", "com.android.deskclock")
     put(art(R.drawable.glyph_calculate, 0xFFB340, 0xF58A00), "com.sec.android.app.popupcalculator", "com.google.android.calculator", "com.android.calculator2")
     put(art(R.drawable.glyph_mail, 0x9A97FF, 0x5B54E8), "com.samsung.android.email.provider")
     put(art(R.drawable.glyph_public, 0x66D4FF, 0x1D8FE8), "com.sec.android.app.sbrowser")
@@ -47,14 +50,16 @@ private val CALENDARS = setOf("com.samsung.android.calendar", "com.google.androi
 fun isCalendar(packageName: String) = packageName in CALENDARS
 
 /** Draws our icon for [packageName] over the whole of [canvas]; false when it has none. */
-fun drawArtwork(context: Context, packageName: String, canvas: Canvas, size: Int): Boolean {
+fun drawArtwork(context: Context, packageName: String, canvas: Canvas, size: Int, dark: Boolean): Boolean {
     if (isCalendar(packageName)) {
-        drawToday(canvas, size)
+        drawToday(canvas, size, dark)
         return true
     }
     val art = ARTWORK[packageName] ?: return false
-    canvas.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, size.toFloat(), art.top, art.bottom, Shader.TileMode.CLAMP) })
-    context.getDrawable(art.glyph)!!.run {
+    if (dark) drawPlate(canvas, size, true)
+    else canvas.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, size.toFloat(), art.top, art.bottom, Shader.TileMode.CLAMP) })
+    context.getDrawable(art.glyph)!!.mutate().run {
+        if (dark) setTint(art.night)
         val edge = size * 19 / 100
         setBounds(edge, edge, size - edge, size - edge)
         draw(canvas)
@@ -62,16 +67,21 @@ fun drawArtwork(context: Context, packageName: String, canvas: Canvas, size: Int
     return true
 }
 
+fun drawPlate(canvas: Canvas, size: Int, dark: Boolean) {
+    val (top, bottom) = (if (dark) Theme.Dark else Theme.Light).plate.map { it.toArgb() }
+    canvas.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, size.toFloat(), top, bottom, Shader.TileMode.CLAMP) })
+}
+
 /** A calendar that shows the real date. */
-private fun drawToday(canvas: Canvas, size: Int) {
+private fun drawToday(canvas: Canvas, size: Int, dark: Boolean) {
     val today = LocalDate.now()
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    canvas.drawColor(Color.WHITE)
-    paint.color = 0xFFE5342B.toInt()
+    drawPlate(canvas, size, dark)
+    paint.color = if (dark) 0xFFFF6961.toInt() else 0xFFE5342B.toInt()
     paint.textSize = size * .18f
     paint.typeface = Typeface.create(Typeface.DEFAULT, 600, false)
     canvas.drawText(today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(), size / 2f, size * .29f, paint)
-    paint.color = 0xFF1D1D1F.toInt()
+    paint.color = (if (dark) Theme.Dark else Theme.Light).ink.toArgb()
     paint.textSize = size * .54f
     paint.typeface = Typeface.create(Typeface.DEFAULT, 400, false)
     canvas.drawText(today.dayOfMonth.toString(), size / 2f, size * .8f, paint)
@@ -87,7 +97,7 @@ fun drawOldIcon(icon: Drawable, canvas: Canvas, size: Int) {
     icon.draw(Canvas(raw))
     val pixels = IntArray(size * size).also { raw.getPixels(it, 0, size, 0, 0, size, size) }
     val solid = pixels.indices.filter { Color.alpha(pixels[it]) > 200 }
-    canvas.drawColor(Color.WHITE)
+    drawPlate(canvas, size, false)
     if (solid.isEmpty()) return
     val box = Rect(solid.minOf { it % size }, solid.first() / size, solid.maxOf { it % size } + 1, solid.last() / size + 1)
     val square = minOf(box.width(), box.height()) > maxOf(box.width(), box.height()) * .9f

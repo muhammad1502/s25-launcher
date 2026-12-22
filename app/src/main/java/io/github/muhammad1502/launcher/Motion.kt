@@ -12,6 +12,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -43,6 +44,31 @@ object Motion {
     const val LONG_PRESS_MS = 500L
     /** Apple publishes no number for this one; 280 ms is within the range of careful recreations. */
     const val JIGGLE_MS = 280
+    // How long a carried icon must hold still before something happens, so icons do not scatter as the finger passes over.
+    const val EDIT_PRESS_MS = 150L
+    const val MERGE_MS = 400L
+    const val TURN_PAGE_MS = 600L
+    const val LEAVE_FOLDER_MS = 150L
+    /** Long enough to cross the rim of an icon on the way to its middle, or folders are hard to make. */
+    const val REARRANGE_MS = 300L
+
+    /** Home stepping back while an app opens over it. The system's own opening animation lasts 336 ms. */
+    fun leave() = apple(.34f, 0f, FINE)
+    /** After [leave], when no app has come up by then Home returns. */
+    const val NOTHING_OPENED_MS = 500L
+
+    // How far things move.
+    const val HOME_SHRINK = .1f
+    const val WALLPAPER_ZOOM = .08f
+    const val PRESS_SHRINK = .06f
+    const val ICON_WIGGLE = 1.6f
+    const val WIDGET_WIGGLE = .5f
+    val WiggleShift = .5.dp
+    val ButtonSwell = 4.dp
+    /** A sheet rises this far as it appears, and closes when its list is pulled down by [PullToClose]. */
+    val SheetRise = 64.dp
+    val PullToClose = 80.dp
+
     /** Threshold for 0..1 progress that drives something as large as the screen. */
     const val FINE = .001f
 }

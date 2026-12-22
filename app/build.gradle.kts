@@ -1,7 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// The key lives beside the repository, never in it. Without it the release build comes out unsigned, because one signed
+// with some other key would not install over the app on the phone.
+val keyFolder = rootDir.resolveSibling("s25-launcher-key")
+val key = Properties().apply { keyFolder.resolve("key.properties").takeIf { it.exists() }?.reader()?.use(::load) }
 
 android {
     namespace = "io.github.muhammad1502.launcher"
@@ -10,15 +17,22 @@ android {
         applicationId = "io.github.muhammad1502.launcher"
         minSdk = 35 // the S25 Ultra shipped with Android 15
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
+    }
+    signingConfigs {
+        if (key.isNotEmpty()) create("release") {
+            storeFile = keyFolder.resolve("release.jks")
+            storePassword = key.getProperty("password")
+            keyAlias = key.getProperty("alias")
+            keyPassword = key.getProperty("password")
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // shortcut: signed with this machine's debug key, add a real key before sharing the app
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 }

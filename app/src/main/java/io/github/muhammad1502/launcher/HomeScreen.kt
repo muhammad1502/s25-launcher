@@ -105,7 +105,7 @@ private const val JIGGLE_BEATS = 12
 private val LocalJiggle = compositionLocalOf<Jiggle?> { null }
 
 @Composable
-fun HomeScreen(state: HomeState, pickWallpaper: (alsoLock: Boolean) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+fun HomeScreen(state: HomeState, pickWallpaper: (alsoLock: Boolean) -> Unit, pickLayout: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().background(Style.Shade)) {
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.getTop(density).toFloat()
     val bottom = WindowInsets.navigationBars.getBottom(density).toFloat()
@@ -137,16 +137,16 @@ fun HomeScreen(state: HomeState, pickWallpaper: (alsoLock: Boolean) -> Unit) = B
     val sharpLayer = rememberLayerBackdrop()
     val sunk by remember { derivedStateOf { state.depth() > 0f } }
 
-    CompositionLocalProvider(LocalLight provides rememberTiltLight { state.depth() > 0f }, LocalSolid provides rememberSolid(), LocalJiggle provides jiggle, LocalInk provides if (state.wallpaper?.bright == true) Style.DarkInk else Style.Ink) {
+    CompositionLocalProvider(LocalLight provides rememberTiltLight { state.depth() > 0f }, LocalSolid provides rememberSolid(), LocalJiggle provides jiggle, LocalInk provides if (state.wallpaper?.bright == true) Style.OnBright else Style.OnDark) {
         Box(Modifier.fillMaxSize().carryGesture(state)) {
             Box(Modifier.fillMaxSize().layerBackdrop(homeLayer)) {
                 // Zooms while drawing, outside the blurred picture, so the picture itself never changes.
-                Box(Modifier.fillMaxSize().graphicsLayer {}.drawWithContent { scale(1 + .08f * state.depth()) { this@drawWithContent.drawContent() } }) {
+                Box(Modifier.fillMaxSize().graphicsLayer {}.drawWithContent { scale(1 + Motion.WALLPAPER_ZOOM * state.depth()) { this@drawWithContent.drawContent() } }) {
                     Box(Modifier.fillMaxSize().graphicsLayer {}.layerBackdrop(sharpLayer)) {
                         Box(Modifier.fillMaxSize().layerBackdrop(wallpaperLayer)) { Wallpaper(state) }
                         Box(
                             Modifier.fillMaxSize().graphicsLayer {
-                                val scale = 1 - .1f * state.away.value
+                                val scale = 1 - Motion.HOME_SHRINK * state.away.value
                                 scaleX = scale
                                 scaleY = scale
                                 alpha = 1 - .5f * state.away.value.coerceIn(0f, 1f)
@@ -161,12 +161,14 @@ fun HomeScreen(state: HomeState, pickWallpaper: (alsoLock: Boolean) -> Unit) = B
                     }
                     if (sunk) Blurred(sharpLayer) { state.depth() }
                 }
-                Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = .28f * state.depth()) }
+                Canvas(Modifier.fillMaxSize()) { drawRect(Style.Veil, alpha = state.depth()) }
             }
-            FolderPanel(state, geometry, homeLayer)
-            Search(state, homeLayer)
-            WidgetPicker(state, homeLayer)
-            MenuPanel(state, geometry, homeLayer, pickWallpaper)
+            CompositionLocalProvider(LocalInk provides Style.Ink) {
+                FolderPanel(state, geometry, homeLayer)
+                Search(state, homeLayer)
+                WidgetPicker(state, homeLayer)
+            }
+            MenuPanel(state, geometry, homeLayer, pickWallpaper, pickLayout)
             Carried(state, geometry, homeLayer)
         }
     }
@@ -179,7 +181,7 @@ fun HomeScreen(state: HomeState, pickWallpaper: (alsoLock: Boolean) -> Unit) = B
 @Composable
 private fun Blurred(home: LayerBackdrop, presence: () -> Float) {
     val layer = rememberGraphicsLayer()
-    val blur = with(LocalDensity.current) { 28.dp.toPx() }.let { remember(it) { BlurEffect(it, it) } }
+    val blur = with(LocalDensity.current) { Style.HomeBlur.toPx() }.let { remember(it) { BlurEffect(it, it) } }
     Box(
         Modifier
             .fillMaxSize()
@@ -193,7 +195,7 @@ private fun Blurred(home: LayerBackdrop, presence: () -> Float) {
 }
 
 /** How far Home has sunk behind whatever is open on top of it. */
-private fun HomeState.depth() = maxOf(menuProgress.value, folderProgress.value, maxOf(searchProgress.value, pickProgress.value)).coerceIn(0f, 1f)
+fun HomeState.depth() = maxOf(menuProgress.value, folderProgress.value, maxOf(searchProgress.value, pickProgress.value)).coerceIn(0f, 1f)
 
 /**
  * Long press, then carry. Lives above everything and watches first, so a carry survives its icon moving to another page,
@@ -209,14 +211,14 @@ private fun Modifier.carryGesture(state: HomeState) = pointerInput(state) {
         if (hit != null && state.editing) {
             val size = state.geometry.size(hit.first)
             val corner = Offset(size.width / 2, size.height / 2)
-            val badge = hit.second - corner + Offset(4.dp.toPx(), 4.dp.toPx())
-            val handle = hit.second + corner - Offset(4.dp.toPx(), 4.dp.toPx())
-            if ((down.position - badge).getDistance() < 16.dp.toPx()) return@awaitEachGesture
-            if (hit.first is WidgetItem && (down.position - handle).getDistance() < 24.dp.toPx()) return@awaitEachGesture
+            val badge = hit.second - corner + Offset(Style.Space1.toPx(), Style.Space1.toPx())
+            val handle = hit.second + corner - Offset(Style.Space1.toPx(), Style.Space1.toPx())
+            if ((down.position - badge).getDistance() < Style.RemoveTouch.toPx() / 2) return@awaitEachGesture
+            if (hit.first is WidgetItem && (down.position - handle).getDistance() < Style.Grip.toPx() / 2) return@awaitEachGesture
         }
         fun moved(to: Offset) = (to - down.position).getDistance() > viewConfiguration.touchSlop
 
-        val ended = withTimeoutOrNull(if (state.editing) 150 else Motion.LONG_PRESS_MS) {
+        val ended = withTimeoutOrNull(if (state.editing) Motion.EDIT_PRESS_MS else Motion.LONG_PRESS_MS) {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.find { it.id == down.id }
@@ -249,21 +251,21 @@ private fun Modifier.carryGesture(state: HomeState) = pointerInput(state) {
 @Composable
 private fun Wallpaper(state: HomeState) {
     val zoom = Modifier.fillMaxSize().graphicsLayer {
-        val scale = 1 + .08f * state.away.value.coerceAtLeast(0f)
+        val scale = 1 + Motion.WALLPAPER_ZOOM * state.away.value.coerceAtLeast(0f)
         scaleX = scale
         scaleY = scale
     }
     val image = state.wallpaper?.image
     if (image != null) Image(image, null, zoom, contentScale = ContentScale.Crop)
     else Canvas(zoom) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF14285E), Color(0xFF3B2C85), Color(0xFFB0467F), Color(0xFFF08A5D))))
-        fun light(color: Long, x: Float, y: Float, r: Float) = drawRect(
-            Brush.radialGradient(listOf(Color(color), Color(color).copy(alpha = 0f)), Offset(size.width * x, size.height * y), size.height * r),
+        drawRect(Brush.verticalGradient(Style.theme.sky))
+        fun light(color: Color, x: Float, y: Float, r: Float) = drawRect(
+            Brush.radialGradient(listOf(color.copy(alpha = color.alpha * Style.theme.glow), color.copy(alpha = 0f)), Offset(size.width * x, size.height * y), size.height * r),
         )
-        light(0xCC2F9BFF, .1f, .12f, .38f)
-        light(0xB3FF5FA8, .95f, .5f, .36f)
-        light(0xA6FFC46B, .2f, .95f, .4f)
-        light(0x9954E0D0, .85f, .05f, .26f)
+        light(Style.Lights[0], .1f, .12f, .38f)
+        light(Style.Lights[1], .95f, .5f, .36f)
+        light(Style.Lights[2], .2f, .95f, .4f)
+        light(Style.Lights[3], .85f, .05f, .26f)
     }
 }
 
@@ -329,7 +331,7 @@ private fun Dock(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
             .offset(y = with(density) { geometry.dockTop.toDp() })
             .padding(horizontal = Style.Edge)
             .size(with(density) { geometry.width.toDp() } - Style.Edge * 2, with(density) { geometry.dockHeight.toDp() })
-            .glass(backdrop, Style.PanelShape, clear = true, parentScale = { 1 - .1f * state.away.value }),
+            .glass(backdrop, Style.PanelShape, clear = true, parentScale = { 1 - Motion.HOME_SHRINK * state.away.value }),
     )
     val dock = state.layout().dock
     dock.forEachIndexed { index, item ->
@@ -387,10 +389,10 @@ fun Icon(
         Modifier
             .size(size)
             .graphicsLayer {
-                val scale = 1 - .06f * press + .12f * target
+                val scale = 1 - Motion.PRESS_SHRINK * press + .12f * target
                 scaleX = scale
                 scaleY = scale
-                if (jiggle != null) wiggle(jiggle, item, 1.6f)
+                if (jiggle != null) wiggle(jiggle, item, Motion.ICON_WIGGLE)
             },
     ) {
         Box(
@@ -422,14 +424,14 @@ fun Icon(
                 if (merging) Box(Modifier.size(size).glass(backdrop, Style.iconShape(size), clear = true, presence = { target }))
                 val icon = state.apps.getValue(item.id).icon
                 Canvas(Modifier.size(size).graphicsLayer { val s = 1 - .3f * target; scaleX = s; scaleY = s }) {
-                    val dim = if (press > 0f) ColorFilter.tint(Color.Black.copy(alpha = .35f * press.coerceIn(0f, 1f)), BlendMode.SrcAtop) else null
+                    val dim = if (press > 0f) ColorFilter.tint(Style.Pressed.copy(alpha = Style.Pressed.alpha * press.coerceIn(0f, 1f)), BlendMode.SrcAtop) else null
                     drawImage(icon, dstSize = this.size.toIntSize(), colorFilter = dim)
                 }
             }
         }
         if (label) BasicText(
             name,
-            Modifier.align(Alignment.BottomCenter).offset(y = 4.dp).layout { text, _ ->
+            Modifier.align(Alignment.BottomCenter).offset(y = Style.Space1).layout { text, _ ->
                 // Hangs below the icon, however tall the phone's text size makes it.
                 text.measure(Constraints(maxWidth = (size + Style.Edge).roundToPx())).run { layout(width, 0) { place(0, 0) } }
             },
@@ -444,7 +446,7 @@ private fun GraphicsLayerScope.wiggle(jiggle: Jiggle, item: Item, degrees: Float
     val seed = item.id.hashCode()
     val t = 2 * PI.toFloat() * (jiggle.clock.value * (JIGGLE_BEATS - 1 + (seed ushr 9) % 3) / JIGGLE_BEATS + (seed and 0xFF) / 255f)
     rotationZ = sin(t) * degrees * jiggle.amount.value * if (seed and 0x100 == 0) 1 else -1
-    translationY = cos(t) * .5.dp.toPx() * jiggle.amount.value
+    translationY = cos(t) * Motion.WiggleShift.toPx() * jiggle.amount.value
 }
 
 /** Pops up on the top left corner while [onRemove] is set. */
@@ -454,16 +456,16 @@ private fun RemoveBadge(name: String, onRemove: (() -> Unit)?) {
     val badged by remember { derivedStateOf { badge > .01f } }
     if (badged) Box(
         Modifier
-            .offset((-16).dp, (-16).dp)
-            .size(40.dp)
+            .offset(-Style.Space4, -Style.Space4)
+            .size(Style.RemoveTouch)
             .graphicsLayer { scaleX = badge; scaleY = badge }
             .clickable(null, null, role = Role.Button) { onRemove?.invoke() }
             .semantics { contentDescription = "Remove $name from Home" },
         Alignment.Center,
     ) {
-        Canvas(Modifier.size(24.dp)) {
+        Canvas(Modifier.size(Style.Remove)) {
             drawCircle(Style.Badge)
-            drawLine(Style.BadgeInk, Offset(size.width * .29f, center.y), Offset(size.width * .71f, center.y), 2.dp.toPx())
+            drawLine(Style.BadgeInk, Offset(size.width * .29f, center.y), Offset(size.width * .71f, center.y), Style.Line.toPx())
         }
     }
 }
@@ -481,9 +483,9 @@ private fun Widget(state: HomeState, item: WidgetItem, size: DpSize, backdrop: B
         onDispose { state.widgetLayers.remove(item.id, layer) }
     }
     LaunchedEffect(size) { state.widgets.resized(item.widget, size.width.value, size.height.value) }
-    Box(Modifier.size(size).graphicsLayer { if (jiggle != null) wiggle(jiggle, item, .5f) }) {
+    Box(Modifier.size(size).graphicsLayer { if (jiggle != null) wiggle(jiggle, item, Motion.WIDGET_WIGGLE) }) {
         Box(Modifier.size(size).drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) {
-            if (own == null) AndroidView({ state.widgets.view(item.widget) }, Modifier.fillMaxSize().clip(Style.PanelShape))
+            if (own == null) key(Style.dark) { AndroidView({ state.widgets.view(item.widget) }, Modifier.fillMaxSize().clip(Style.PanelShape)) }
             else Box(Modifier.clickable(null, null, role = Role.Button, onClickLabel = "Open") { state.open(own) }) { OwnWidgetFace(own, size, backdrop) }
         }
         if (state.editing) Box(Modifier.size(size).pointerInput(Unit) { detectTapGestures {} }.semantics { contentDescription = name })
@@ -497,7 +499,7 @@ private fun Widget(state: HomeState, item: WidgetItem, size: DpSize, backdrop: B
 private fun ResizeHandle(state: HomeState, item: WidgetItem, modifier: Modifier) {
     val now by rememberUpdatedState(item)
     Canvas(
-        modifier.offset(12.dp, 12.dp).size(48.dp)
+        modifier.offset(Style.Space3, Style.Space3).size(Style.Grip)
             .pointerInput(Unit) {
                 var before = Layout()
                 var start = now
@@ -510,9 +512,9 @@ private fun ResizeHandle(state: HomeState, item: WidgetItem, modifier: Modifier)
             }
             .semantics { contentDescription = "Resize widget" },
     ) {
-        val arc = 40.dp.toPx()
-        val end = 34.dp.toPx() - arc
-        for ((color, width) in listOf(Style.BadgeInk to 8.dp, Style.Ink to 5.dp))
+        val arc = Style.GripArc.toPx()
+        val end = Style.GripEnd.toPx() - arc
+        for ((color, width) in listOf(Style.BadgeInk to Style.GripRim, Style.OnDark to Style.GripLine))
             drawArc(color, 15f, 60f, false, Offset(end, end), Size(arc, arc), style = Stroke(width.toPx(), cap = StrokeCap.Round))
     }
 }
@@ -567,8 +569,8 @@ private fun Pill(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
         }
         GlassButton({ if (!state.editing) state.settleSearch(true, typing = true) }, backdrop, Modifier.size(Style.PillWidth, Style.Pill).semantics { contentDescription = "Search" }) {
             BasicText("Search", Modifier.graphicsLayer { alpha = 1 - dots }, style = Style.Button)
-            Canvas(Modifier.size(Style.PillWidth - Style.Edge * 2, 8.dp).graphicsLayer { alpha = dots }) {
-                pageDots(state.pager.pageCount, state.pager.currentPage + state.pager.currentPageOffsetFraction)
+            Canvas(Modifier.size(Style.PillWidth - Style.Edge * 2, Style.Dots).graphicsLayer { alpha = dots }) {
+                pageDots(state.pager.pageCount, state.pager.currentPage + state.pager.currentPageOffsetFraction, Style.Ink)
             }
         }
         EditButton("Done", state::doneEditing)

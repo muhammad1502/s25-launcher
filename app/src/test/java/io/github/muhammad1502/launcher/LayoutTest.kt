@@ -80,6 +80,29 @@ class LayoutTest {
         assertEquals(layout, Layout.fromJson(layout.toJson()))
     }
 
+    @Test fun `a layout file places apps and asks for widgets, and leaves other apps off Home`() {
+        val (file, wanted) = Layout.fromFile(
+            """{"pages":[[{"provider":"w/W","w":4,"h":9},{"id":"a/old#0"},{"id":"gone/x#0"}],[{"id":"f","name":"F","apps":["b/x#0","gone/y#0"]}]],"dock":[{"id":"c/x#0"}]}""",
+        )
+        assertEquals(listOf(WantedWidget("w/W", 0, 0, 4, ROWS)), wanted)
+        val installed = listOf("a/new#0", "b/x#0", "c/x#0", "d/x#0")
+        val next = file.reconcile(installed, addNew = false)
+        assertEquals(listOf(listOf(AppItem("a/new#0")), listOf(FolderItem("f", "F", listOf("b/x#0")))), next.pages)
+        assertEquals(listOf(AppItem("c/x#0")), next.dock)
+        assertEquals(next, next.reconcile(installed)) // d stays off Home afterwards too
+    }
+
+    @Test fun `a layout file that Home could not show is refused`() {
+        val app = """{"id":"a"}"""
+        val full = List(COLUMNS * ROWS + 1) { """{"id":"$it"}""" }.joinToString()
+        val bad = listOf(
+            "", "{}", """{"pages":[[$app],[$app]],"dock":[]}""", """{"pages":[[$full]],"dock":[]}""",
+            """{"pages":[[$app,{"id":"f","name":"F","apps":["a"]}]],"dock":[]}""", """{"pages":[[{"id":"f","name":"F","apps":[]}]],"dock":[]}""",
+            """{"pages":[],"dock":[{"id":"1"},{"id":"2"},{"id":"3"},{"id":"4"},{"id":"5"}]}""", """{"pages":[],"dock":[{"id":"w","widget":-1,"w":4,"h":2}]}""",
+        )
+        bad.forEach { assertTrue(it, runCatching { Layout.fromFile(it) }.isFailure) }
+    }
+
     @Test fun `spring conversion matches Apple's documented example`() {
         // Spring(duration: 0.5, bounce: 0.3) is documented as mass 1, stiffness 157.9, damping 17.6
         val spring = Motion.apple<Float>(.5f, .3f)
