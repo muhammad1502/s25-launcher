@@ -382,7 +382,7 @@ class HomeState(
         val there = list.getOrNull(index)
         if (there?.id == item.id) return null
         val center = if (inDock) g.dockCell(index, list.size) else g.centers(list).getOrElse(index) { at }
-        if (there != null && there !is WidgetItem && item is AppItem && (at - center).getDistance() < g.icon * .38f) return Hover.Merge(there.id)
+        if (there != null && there !is WidgetItem && item is AppItem && (at - center).getDistance() < g.icon * .5f) return Hover.Merge(there.id)
         if (inDock) return if (list.any { it.id == item.id } || list.size < DOCK_SIZE) Hover.Dock(index + if (there != null && at.x > center.x && list.none { it.id == item.id }) 1 else 0) else null
         // Past the last icon there is only "at the end"; already being there is nothing to do.
         if (there == null && list.lastOrNull()?.id == item.id) return null
@@ -394,7 +394,8 @@ class HomeState(
         is Hover.Merge -> 400L
         is Hover.Turn -> 600L
         Hover.LeaveFolder -> 150L
-        else -> 120L
+        // Long enough to cross the rim of an icon on the way to its middle, or folders are hard to make.
+        else -> 300L
     }
 
     /** [base], but never with fewer pages than are showing. */
