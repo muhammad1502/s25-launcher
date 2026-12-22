@@ -35,6 +35,8 @@ object Style {
     val Quiet = Color.White.copy(alpha = .7f)
     val DarkInk = Color(0xFF1D1D1F)
     val Destructive = Color(0xFFFFB4AB)
+    val Accent = Color(0xFFFFB340)
+    val Good = Color(0xFF6BE67A)
     val Badge = Color(0xFFD8D8DC)
     val BadgeInk = Color(0xFF2C2C2E)
     /** Over glass with text on it: keeps white text above 4.5:1 even on a white wallpaper. */
@@ -48,6 +50,10 @@ object Style {
     val Title = TextStyle(color = Ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     val Body = TextStyle(color = Ink, fontSize = 17.sp)
     val Button = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    /** The time. */
+    val Clock = TextStyle(color = Ink, fontSize = 56.sp, fontWeight = FontWeight.Light, lineHeight = 60.sp)
+    /** Caption 2, the smallest text iOS allows. */
+    val Small = TextStyle(color = Ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     val Label = TextStyle(
         color = Ink, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center,
         shadow = Shadow(Color.Black.copy(alpha = .45f), Offset(0f, 1f), 5f),

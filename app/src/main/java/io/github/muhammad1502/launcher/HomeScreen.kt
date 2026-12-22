@@ -355,7 +355,7 @@ fun Placed(state: HomeState, item: Item, center: Offset, backdrop: Backdrop, lab
                 }
             },
     ) {
-        if (item is WidgetItem) return@Box Widget(state, item, size)
+        if (item is WidgetItem) return@Box Widget(state, item, size, backdrop)
         Icon(
             state, item, size.width, backdrop, label = label,
             onClick = {
@@ -470,9 +470,10 @@ private fun RemoveBadge(name: String, onRemove: (() -> Unit)?) {
 
 /** A live widget. While editing it wiggles like the icons, ignores taps and shows a handle to resize it. */
 @Composable
-private fun Widget(state: HomeState, item: WidgetItem, size: DpSize) {
+private fun Widget(state: HomeState, item: WidgetItem, size: DpSize, backdrop: Backdrop) {
+    val own = OwnWidget.of(item.widget)
     val info = remember(item.widget) { state.widgets.info(item.widget) }
-    val name = remember(info) { info?.loadLabel(state.widgets.packages) ?: "Widget" }
+    val name = own?.label ?: remember(info) { info?.loadLabel(state.widgets.packages) ?: "Widget" }
     val jiggle = LocalJiggle.current
     val layer = rememberGraphicsLayer()
     DisposableEffect(layer) {
@@ -481,10 +482,10 @@ private fun Widget(state: HomeState, item: WidgetItem, size: DpSize) {
     }
     LaunchedEffect(size) { state.widgets.resized(item.widget, size.width.value, size.height.value) }
     Box(Modifier.size(size).graphicsLayer { if (jiggle != null) wiggle(jiggle, item, .5f) }) {
-        AndroidView(
-            { state.widgets.view(item.widget) },
-            Modifier.size(size).drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }.clip(Style.PanelShape),
-        )
+        Box(Modifier.size(size).drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }) {
+            if (own == null) AndroidView({ state.widgets.view(item.widget) }, Modifier.fillMaxSize().clip(Style.PanelShape))
+            else Box(Modifier.clickable(null, null, role = Role.Button, onClickLabel = "Open") { state.open(own) }) { OwnWidgetFace(own, size, backdrop) }
+        }
         if (state.editing) Box(Modifier.size(size).pointerInput(Unit) { detectTapGestures {} }.semantics { contentDescription = name })
         RemoveBadge(name, if (state.editing) ({ state.remove(item) }) else null)
         if (state.editing && (info?.resizeMode ?: 0) != 0) ResizeHandle(state, item, Modifier.align(Alignment.BottomEnd))
@@ -564,7 +565,7 @@ private fun Pill(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
         EditButton("Customize") {
             state.openMenu(null, with(density) { Offset((Style.Edge + Style.PillWidth / 2).toPx(), geometry.pillTop + geometry.pillHeight / 2) })
         }
-        GlassButton({ if (!state.editing) state.settleSearch(true) }, backdrop, Modifier.size(Style.PillWidth, Style.Pill).semantics { contentDescription = "Search" }) {
+        GlassButton({ if (!state.editing) state.settleSearch(true, typing = true) }, backdrop, Modifier.size(Style.PillWidth, Style.Pill).semantics { contentDescription = "Search" }) {
             BasicText("Search", Modifier.graphicsLayer { alpha = 1 - dots }, style = Style.Button)
             Canvas(Modifier.size(Style.PillWidth - Style.Edge * 2, 8.dp).graphicsLayer { alpha = dots }) {
                 pageDots(state.pager.pageCount, state.pager.currentPage + state.pager.currentPageOffsetFraction)

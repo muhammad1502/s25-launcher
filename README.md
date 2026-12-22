@@ -21,6 +21,7 @@ Optional, over USB debugging: compile the app fully now instead of letting the p
 
 - Swipe up, or tap Search: every app, including those taken off Home. Swipe down: the phone's own notifications.
 - Hold an app: menu, with the shortcuts the app offers. Keep moving: carry it. Drop it on another app: folder.
+- The phone's own apps get matching icons. Customize > Original Icons turns that off.
 - Hold an empty spot: edit Home. Customize adds any widget on the phone, or sets the wallpaper of Home, or of Home and
   the lock screen. Drag a widget's corner to resize it.
 
@@ -37,4 +38,5 @@ the notification shade, or restyle other apps. All of these need permissions res
 ## Credits
 
 - [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) by Kyant, Apache 2.0: the glass rendering.
+- [Material Symbols](https://github.com/google/material-design-icons) by Google, Apache 2.0: the glyphs of the built-in icons.
 - [Folio](https://github.com/McCal-Codes/folio), MIT: ideas for the wiggle, drop and blur. No code copied.

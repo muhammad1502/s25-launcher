@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -122,6 +123,9 @@ class HomeState(
         private set
     var searching by mutableStateOf(false)
         private set
+    var typing = false
+        private set
+    var ownIcons by mutableStateOf(true)
     var picking by mutableStateOf(false)
         private set
     var folderPage = 0
@@ -168,6 +172,10 @@ class HomeState(
         }
     }
 
+    fun open(widget: OwnWidget) {
+        runCatching { context.startActivity(Intent(widget.open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } // no app for it: nothing to open
+    }
+
     fun openShortcut(shortcut: Shortcut) {
         try {
             launcherApps.startShortcut(shortcut.info, null, null)
@@ -203,8 +211,10 @@ class HomeState(
 
     fun pullSearch(progress: Float) { scope.launch { searchProgress.snapTo(progress) } }
 
-    fun settleSearch(open: Boolean, velocity: Float = 0f) {
+    /** [typing] brings the keyboard up at once. A swipe does not, so it shows a full screen of apps. */
+    fun settleSearch(open: Boolean, velocity: Float = 0f, typing: Boolean = false) {
         searching = open
+        this.typing = open && typing
         scope.launch { searchProgress.animateTo(if (open) 1f else 0f, if (open) Motion.open() else Motion.close(), velocity) }
     }
 
@@ -280,7 +290,10 @@ class HomeState(
 
     fun addWidget(id: Int, info: AppWidgetProviderInfo) {
         val (w, h) = geometry.span(info)
-        val widget = WidgetItem(id, w, h)
+        addWidget(WidgetItem(id, w, h))
+    }
+
+    fun addWidget(widget: WidgetItem) {
         setLayout(layout().addWidget(widget, pager.currentPage))
         settlePicker(false)
         val page = layout().pages.indexOfFirst { widget in it }

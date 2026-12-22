@@ -37,12 +37,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 class HomeActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("home", MODE_PRIVATE) }
     private var layout by mutableStateOf(Layout())
     private val stale = mutableSetOf<String>()
     private val reload = Channel<Unit>(Channel.CONFLATED)
+    private var day = LocalDate.now()
     private var home: HomeState? = null
     private val widgets by lazy { Widgets(this) { id, info -> home?.addWidget(id, info) } }
 
@@ -71,6 +73,7 @@ class HomeActivity : ComponentActivity() {
         }
         getSystemService(LauncherApps::class.java).registerCallback(packages, Handler(Looper.getMainLooper()))
         registerReceiver(profiles, IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED) // the calendar icon
             addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
             addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
             addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
@@ -88,19 +91,27 @@ class HomeActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 launch { state.wallpaper = withContext(Dispatchers.IO) { loadWallpaper(this@HomeActivity) } }
-                reload.trySend(Unit)
+                state.ownIcons = prefs.getBoolean("ownIcons", true)
+                launch {
+                    snapshotFlow { state.ownIcons }.collect { prefs.edit().putBoolean("ownIcons", it).apply(); reload.trySend(Unit) }
+                }
+                var drawn = state.ownIcons
                 for (request in reload) {
                     val changed = stale.toSet()
+                    val newDay = LocalDate.now() != day
+                    day = LocalDate.now()
                     stale.clear()
-                    val keep = state.apps.filterValues { it.info.componentName.packageName !in changed }
-                    val apps = withContext(Dispatchers.Default) { loadApps(this@HomeActivity, (Style.Icon.value * resources.displayMetrics.density).toInt(), keep) }
+                    val ownIcons = state.ownIcons
+                    val keep = if (ownIcons != drawn) emptyMap() else state.apps.filterValues { it.info.componentName.packageName.let { name -> name !in changed && !(newDay && isCalendar(name)) } }
+                    val apps = withContext(Dispatchers.Default) { loadApps(this@HomeActivity, (Style.Icon.value * resources.displayMetrics.density).toInt(), ownIcons, keep) }
                     snapshotFlow { state.dragged }.first { it == null } // never move icons under a finger
+                    drawn = ownIcons
                     state.apps = apps.associateBy { it.key }
                     val first = layout.known.isEmpty()
                     var next = layout.reconcile(apps.map { it.key })
-                    if (first) next = next.withDefaultDock(apps)
+                    if (first) next = next.withDefaultDock(apps).insert(OwnWidget.Today.item, 0, 0)
                     // Widgets whose app is gone leave too.
-                    next = next.items.filterIsInstance<WidgetItem>().filter { widgets.info(it.widget) == null }.fold(next) { l, item -> l.remove(item.id) }
+                    next = next.items.filterIsInstance<WidgetItem>().filter { it.widget > 0 && widgets.info(it.widget) == null }.fold(next) { l, item -> l.remove(item.id) }
                     if (next != layout) save(next)
                     if (!state.editing) state.dropEmptyPages()
                 }

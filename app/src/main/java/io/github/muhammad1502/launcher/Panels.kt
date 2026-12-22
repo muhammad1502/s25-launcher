@@ -62,6 +62,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -160,6 +161,7 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWall
             add(Action("Add Widget") { state.settlePicker(true) })
             add(Action("Home Wallpaper") { pickWallpaper(false) })
             add(Action("Home and Lock Wallpaper") { pickWallpaper(true) })
+            add(Action(if (state.ownIcons) "Original Icons" else "Matching Icons") { state.ownIcons = !state.ownIcons })
             return@buildList
         }
         menu.shortcuts.forEach { add(Action(it.label, it.icon) { state.openShortcut(it) }) }
@@ -224,7 +226,7 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWall
                     action.text, Modifier.weight(1f), if (action.destructive) Style.Body.copy(color = Style.Destructive) else Style.Body,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                if (action.icon != null) Image(action.icon, null, Modifier.size(24.dp))
+                if (action.icon != null) Image(action.icon, null, Modifier.size(24.dp).clip(Style.iconShape(24.dp)))
             }
         }
     }
@@ -246,7 +248,7 @@ fun Search(state: HomeState, backdrop: Backdrop) {
     val near = with(LocalDensity.current) { 80.dp.toPx() }
     val band = remember { RubberBand(vertical = true, released = { if (it > near) state.settleSearch(false) }) { state.geometry.height } }
     LaunchedEffect(state.searching, visible) {
-        if (state.searching && visible) focus.requestFocus()
+        if (state.searching && visible && state.typing) focus.requestFocus()
         else if (!state.searching) { focusManager.clearFocus(); keyboard?.hide() }
     }
     LaunchedEffect(visible) { if (!visible) { query = ""; grid.scrollToItem(0) } }
@@ -330,6 +332,17 @@ fun WidgetPicker(state: HomeState, backdrop: Backdrop) {
             GridCells.Fixed(2), Modifier.weight(1f).graphicsLayer { alpha = (progress.value * 1.5f - .5f).coerceIn(0f, 1f) },
             contentPadding = PaddingValues(Style.Edge), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // Each of these can be on Home once.
+            val own = OwnWidget.entries.filter { it.label.contains(query.trim(), true) && state.layout().item(it.item.id) == null }
+            items(own, span = { GridItemSpan(if (it.w > 2) maxLineSpan else 1) }) { widget ->
+                val size = with(LocalDensity.current) { state.geometry.size(widget.item).toDpSize() }
+                Column(
+                    Modifier.clickable(null, null, role = Role.Button) { state.addWidget(widget.item) }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+                ) {
+                    OwnWidgetFace(widget, size, backdrop)
+                    BasicText(widget.label, style = Style.Label.on(ink))
+                }
+            }
             apps.forEach { (app, choices) ->
                 item(span = { GridItemSpan(maxLineSpan) }) { BasicText(app, style = Style.Button.on(ink)) }
                 items(choices) { choice ->

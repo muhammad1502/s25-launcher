@@ -41,7 +41,7 @@ class App(val key: String, val label: String, val info: LauncherActivityInfo, va
  * Every launchable app in every profile (work profile included), sorted by name. Slow: call off the main thread.
  * Apps in [keep] are reused as they are.
  */
-suspend fun loadApps(context: Context, iconPx: Int, keep: Map<String, App>): List<App> = coroutineScope {
+suspend fun loadApps(context: Context, iconPx: Int, ownIcons: Boolean, keep: Map<String, App>): List<App> = coroutineScope {
     val launcherApps = context.getSystemService(LauncherApps::class.java)
     val users = context.getSystemService(UserManager::class.java)
     launcherApps.profiles
@@ -51,7 +51,9 @@ suspend fun loadApps(context: Context, iconPx: Int, keep: Map<String, App>): Lis
             async {
                 val key = "${info.componentName.flattenToString()}#${users.getSerialNumberForUser(info.user)}"
                 keep[key]?.let { return@async it }
-                val icon = BitmapDrawable(context.resources, maskedIcon(info.getIcon(0), iconPx))
+                val icon = BitmapDrawable(context.resources, maskedIcon(iconPx) { canvas ->
+                    if (!ownIcons || !drawArtwork(context, info.componentName.packageName, canvas, iconPx)) drawAppIcon(info.getIcon(0), canvas, iconPx)
+                })
                 val badged = context.packageManager.getUserBadgedIcon(icon, info.user) // unchanged for the main profile
                 App(key, info.label.toString(), info, draw(badged, iconPx).onGpu().asImageBitmap())
             }
@@ -80,25 +82,21 @@ private fun iconPath(size: Int): Path =
         else -> Path().apply { addRoundRect(0f, 0f, size.toFloat(), size.toFloat(), size * .225f, size * .225f, Path.Direction.CW) }
     }
 
-private fun maskedIcon(icon: Drawable, size: Int): Bitmap {
+private fun drawAppIcon(icon: Drawable, canvas: Canvas, size: Int) {
+    if (icon !is AdaptiveIconDrawable) return drawOldIcon(icon, canvas, size)
+    val bleed = (size * AdaptiveIconDrawable.getExtraInsetFraction()).toInt()
+    listOfNotNull(icon.background, icon.foreground).forEach {
+        it.setBounds(-bleed, -bleed, size + bleed, size + bleed)
+        it.draw(canvas)
+    }
+}
+
+private fun maskedIcon(size: Int, drawArt: (Canvas) -> Unit): Bitmap {
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val shape = iconPath(size)
     val art = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-    Canvas(art).run {
-        if (icon is AdaptiveIconDrawable) {
-            val bleed = (size * AdaptiveIconDrawable.getExtraInsetFraction()).toInt()
-            listOfNotNull(icon.background, icon.foreground).forEach {
-                it.setBounds(-bleed, -bleed, size + bleed, size + bleed)
-                it.draw(this)
-            }
-        } else {
-            drawColor(Color.WHITE)
-            val inset = size / 8
-            icon.setBounds(inset, inset, size - inset, size - inset)
-            icon.draw(this)
-        }
-    }
+    drawArt(Canvas(art))
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     paint.shader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     canvas.drawPath(shape, paint)
