@@ -11,6 +11,7 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -135,6 +136,8 @@ class HomeState(
 
     val menuProgress = Animatable(0f)
     val folderProgress = Animatable(0f)
+    /** The panel covers the folder's icon. Until then the icon shows, so there is always one of the two to see. */
+    val folderCovers by derivedStateOf { folderProgress.value > Motion.FOLDER_FADE }
     val searchProgress = Animatable(0f)
     val pickProgress = Animatable(0f)
     /** 1 while an app covers Home, springs to 0 on the way back. */

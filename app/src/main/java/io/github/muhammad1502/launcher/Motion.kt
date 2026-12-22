@@ -58,6 +58,8 @@ object Motion {
     const val NOTHING_OPENED_MS = 500L
 
     // How far things move.
+    /** The part of its way in which an opening folder takes over from its icon. */
+    const val FOLDER_FADE = .1f
     const val HOME_SHRINK = .1f
     const val WALLPAPER_ZOOM = .08f
     const val PRESS_SHRINK = .06f

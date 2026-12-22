@@ -142,7 +142,8 @@ fun HomeScreen(state: HomeState, pickWallpaper: (alsoLock: Boolean) -> Unit, pic
             Box(Modifier.fillMaxSize().layerBackdrop(homeLayer)) {
                 // Zooms while drawing, outside the blurred picture, so the picture itself never changes.
                 Box(Modifier.fillMaxSize().graphicsLayer {}.drawWithContent { scale(1 + Motion.WALLPAPER_ZOOM * state.depth()) { this@drawWithContent.drawContent() } }) {
-                    Box(Modifier.fillMaxSize().graphicsLayer {}.layerBackdrop(sharpLayer)) {
+                    // Below the recorder, so that the screen and the blur zoom one and the same picture of Home and never draw it again.
+                    Box(Modifier.fillMaxSize().layerBackdrop(sharpLayer).graphicsLayer { compositingStrategy = if (sunk) CompositingStrategy.Offscreen else CompositingStrategy.Auto }) {
                         Box(Modifier.fillMaxSize().layerBackdrop(wallpaperLayer)) { Wallpaper(state) }
                         Box(
                             Modifier.fillMaxSize().graphicsLayer {
@@ -150,6 +151,7 @@ fun HomeScreen(state: HomeState, pickWallpaper: (alsoLock: Boolean) -> Unit, pic
                                 scaleX = scale
                                 scaleY = scale
                                 alpha = 1 - .5f * state.away.value.coerceIn(0f, 1f)
+                                compositingStrategy = if (state.away.value != 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                             },
                         ) {
                             CompositionLocalProvider(LocalJiggle provides homeJiggle) {
@@ -306,7 +308,7 @@ private fun Pages(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
             .verticalSwipe(state)
             .nestedScroll(band)
             .graphicsLayer { translationX = band.offset },
-        beyondViewportPageCount = 1,
+        beyondViewportPageCount = state.layout().pages.size, // building a page takes several frames, too long for a swipe
         overscrollEffect = null,
         flingBehavior = PagerDefaults.flingBehavior(state.pager, snapAnimationSpec = Motion.smooth()),
     ) { page ->
@@ -349,7 +351,7 @@ fun Placed(state: HomeState, item: Item, center: Offset, backdrop: Backdrop, lab
             .offset { at.round() }
             .offset(-size.width / 2, -size.height / 2)
             .graphicsLayer {
-                val open = state.folder == item.id && state.folderProgress.value > 0f
+                val open = state.folder == item.id && state.folderCovers
                 alpha = when {
                     state.dragged?.id != item.id && !open -> 1f
                     item is WidgetItem -> .01f // at 0 it would not be drawn, and the carried copy is a copy of that drawing
@@ -421,7 +423,7 @@ fun Icon(
             if (item is FolderItem) FolderTile(state, item, size, backdrop)
             else {
                 // The app under a carried icon shrinks into the folder it is about to become.
-                if (merging) Box(Modifier.size(size).glass(backdrop, Style.iconShape(size), clear = true, presence = { target }))
+                if (merging) Box(Modifier.size(size).glass(backdrop, Style.tileShape(size), clear = true, presence = { target }))
                 val icon = state.apps.getValue(item.id).icon
                 Canvas(Modifier.size(size).graphicsLayer { val s = 1 - .3f * target; scaleX = s; scaleY = s }) {
                     val dim = if (press > 0f) ColorFilter.tint(Style.Pressed.copy(alpha = Style.Pressed.alpha * press.coerceIn(0f, 1f)), BlendMode.SrcAtop) else null
@@ -434,7 +436,7 @@ fun Icon(
             Modifier.align(Alignment.BottomCenter).offset(y = Style.Space1).layout { text, _ ->
                 // Hangs below the icon, however tall the phone's text size makes it.
                 text.measure(Constraints(maxWidth = (size + Style.Edge).roundToPx())).run { layout(width, 0) { place(0, 0) } }
-            },
+            }.graphicsLayer {}, // a shortened name clips itself, and without its own layer it does so to that height of 0
             style = Style.Label.on(LocalInk.current), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         RemoveBadge(name, onRemove)
@@ -528,7 +530,7 @@ fun WidgetPicture(state: HomeState, item: WidgetItem) {
 
 @Composable
 private fun FolderTile(state: HomeState, folder: FolderItem, size: Dp, backdrop: Backdrop) {
-    Box(Modifier.size(size).glass(backdrop, Style.iconShape(size), clear = true))
+    Box(Modifier.size(size).glass(backdrop, Style.tileShape(size), clear = true))
     val icons = folder.apps.take(FOLDER_PAGE).mapNotNull { state.apps[it]?.icon }
     Canvas(Modifier.size(size)) {
         val small = this.size.width * .23f

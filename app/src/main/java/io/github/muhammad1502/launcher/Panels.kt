@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -108,7 +109,8 @@ fun FolderPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop) {
             scaleY = scale
             translationX = lerp(from.x - rest.x, 0f, progress.value)
             translationY = lerp(from.y - rest.y, 0f, progress.value)
-            alpha = (progress.value * 5).coerceIn(0f, 1f)
+            alpha = (progress.value / Motion.FOLDER_FADE).coerceIn(0f, 1f)
+            compositingStrategy = CompositingStrategy.Offscreen // grows as a picture, see HomeScreen
         },
     ) {
         // Swallows taps, so only a tap outside the panel closes it.
@@ -197,20 +199,20 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWall
     val screen = with(density) { geometry.width.toDp() }
     val left = (if (x < screen / 2) x - whole.width / 2 else x + whole.width / 2 - width).coerceIn(Style.Edge, screen - width - Style.Edge)
     val below = y + gap + height < with(density) { geometry.dockTop.toDp() }
-    Column(
+    // A tall widget leaves room on neither side.
+    val top = (if (below) y + gap else y - gap - height).coerceIn(Style.ScreenMargin, with(density) { geometry.height.toDp() } - Style.ScreenMargin - height)
+    fun grown() = lerp(.2f, 1f, progress.value)
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        scaleX = grown()
+        scaleY = grown()
+        transformOrigin = TransformOrigin(x.toPx() / size.width, (if (below) top else top + height).toPx() / size.height)
+        alpha = (progress.value * 3).coerceIn(0f, 1f)
+        compositingStrategy = CompositingStrategy.Offscreen // grows as a picture, see HomeScreen
+    }) { Column(
         Modifier
-            .offset(left, (if (below) y + gap else y - gap - height).coerceIn(Style.ScreenMargin, with(density) { geometry.height.toDp() } - Style.ScreenMargin - height)) // a tall widget leaves room on neither side
+            .offset(left, top)
             .size(width, height)
-            .glass(
-                backdrop, Style.PanelShape, thickness = 2f, presence = { progress.value },
-                layer = {
-                    val s = lerp(.2f, 1f, progress.value)
-                    scaleX = s
-                    scaleY = s
-                    transformOrigin = TransformOrigin((x - left) / width, if (below) 0f else 1f)
-                    alpha = (progress.value * 3).coerceIn(0f, 1f)
-                },
-            )
+            .glass(backdrop, Style.PanelShape, thickness = 2f, presence = { progress.value }, parentScale = ::grown)
             .padding(vertical = Style.Space2),
     ) {
         actions.forEach { action ->
@@ -227,7 +229,7 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWall
                 if (action.icon != null) Image(action.icon, null, Modifier.size(Style.SmallIcon).clip(Style.iconShape(Style.SmallIcon)))
             }
         }
-    }
+    } }
 }
 
 /** Spotlight. With nothing typed it lists every app, including those taken off Home. */

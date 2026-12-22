@@ -109,6 +109,8 @@ fun Modifier.glass(
     val light = LocalLight.current
     val solid = LocalSolid.current
     val theme = Style.theme
+    // Panels fade as a whole. Changing these too would paint their large soft edges again on every frame.
+    val edge = { if (thickness >= 2f) 1f else presence().coerceIn(0f, 1f) }
     return drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
@@ -118,11 +120,11 @@ fun Modifier.glass(
             val dim = if (clear) .08f else .35f
             colorControls(brightness = theme.towards * dim / 2 * p, contrast = 1 - dim * p, saturation = 1 + .5f * p)
             if (solid) return@drawBackdrop
-            blur(Style.GlassBlur.toPx() * thickness * thickness * p)
+            if (thickness < 2f) blur(Style.GlassBlur.toPx() * p) // panels lie over a Home that is blurred already
             lens(Style.GlassRim.toPx() * thickness * p, Style.GlassBend.toPx() * thickness * p, depthEffect = thickness >= 2f)
         },
-        highlight = { Highlight(width = Style.GlassEdge, blurRadius = Style.GlassEdgeBlur * thickness, alpha = presence().coerceIn(0f, 1f), style = HighlightStyle.Default(angle = light.floatValue)) },
-        shadow = { Shadow(radius = Style.GlassShadow * thickness, color = Style.Shade.copy(alpha = .1f * thickness), alpha = presence().coerceIn(0f, 1f)) },
+        highlight = { Highlight(width = Style.GlassEdge, blurRadius = Style.GlassEdgeBlur * thickness, alpha = edge(), style = HighlightStyle.Default(angle = light.floatValue)) },
+        shadow = { Shadow(radius = Style.GlassShadow * thickness, color = Style.Shade.copy(alpha = .1f * thickness), alpha = edge()) },
         layerBlock = layer,
         onDrawBackdrop = { draw ->
             val s = 1 / parentScale()

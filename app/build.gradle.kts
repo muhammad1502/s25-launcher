@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.muhammad1502.launcher"
         minSdk = 35 // the S25 Ultra shipped with Android 15
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
     signingConfigs {
         if (key.isNotEmpty()) create("release") {

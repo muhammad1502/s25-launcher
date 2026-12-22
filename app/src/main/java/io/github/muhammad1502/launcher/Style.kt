@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.shapes.Capsule
+import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import kotlin.math.absoluteValue
 
@@ -122,8 +123,11 @@ object Style {
 
     // One curve everywhere, Apple's continuous corner. The panel radius is the icon's plus the dock's padding.
     fun iconShape(size: Dp) = RoundedRectangle(size * .225f)
-    val PanelShape = RoundedRectangle(32.dp)
-    val PillShape = Capsule()
+    // Glass and widgets are clipped live, and the GPU can only do that itself with circular corners. The CPU paints a mask for
+    // any others, for every frame they are drawn in. The lens and the light on glass edges follow circular corners anyway.
+    val PanelShape = RoundedRectangle(32.dp, RoundedCornerStyle.Circular)
+    val PillShape = Capsule(RoundedCornerStyle.Circular)
+    fun tileShape(size: Dp) = RoundedRectangle(size * .225f, RoundedCornerStyle.Circular)
 
     /** Text on glass and on the veil. */
     val Ink get() = theme.ink
