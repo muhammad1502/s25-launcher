@@ -94,8 +94,8 @@ import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
 import app.lawnchair.font.FontManager;
-import app.lawnchair.theme.color.tokens.ColorTokens;
 import app.lawnchair.theme.drawable.DrawableTokens;
+import com.android.launcher3.util.Themes;
 
 /**
  * Popup for showing the full list of available widgets
@@ -211,7 +211,7 @@ public class WidgetsFullSheet extends BaseWidgetSheet
         mContent.setBackground(DrawableTokens.BgWidgetsFullSheet.resolve(getContext()));
 
         View collapseHandle = findViewById(R.id.collapse_handle);
-        collapseHandle.setBackgroundColor(ColorTokens.TextColorSecondary.resolveColor(getContext()));
+        collapseHandle.setBackgroundColor(Themes.getAttrColor(getContext(), R.attr.widgetPickerCollapseHandleColor));
 
         mContent = findViewById(R.id.container);
         setContentBackgroundWithParent(getContext().getDrawable(R.drawable.bg_widgets_full_sheet),
@@ -281,7 +281,7 @@ public class WidgetsFullSheet extends BaseWidgetSheet
             mTabBar.setBackground(DrawableTokens.BgWidgetsFullSheet.resolve(getContext()));
         }
         mSearchBarContainer = mSearchScrollView.findViewById(R.id.search_bar_container);
-        mSearchBarContainer.setBackgroundColor(ColorTokens.ColorBackground.resolveColor(getContext()));
+        mSearchBarContainer.setBackgroundColor(Themes.getAttrColor(getContext(), R.attr.widgetPickerPrimarySurfaceColor));
 
         mSearchBar = mSearchScrollView.findViewById(R.id.widgets_search_bar);
 

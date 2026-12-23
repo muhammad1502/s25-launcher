@@ -28,12 +28,15 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.android.launcher3.BubbleTextView;
+import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.recyclerview.AllAppsRecyclerViewPool;
 import com.android.launcher3.util.ComponentKey;
 import com.android.launcher3.util.PackageUserKey;
 import com.android.launcher3.views.ActivityContext;
+
+import app.lawnchair.s25.S25LibraryCard;
 
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -223,6 +226,9 @@ public class AllAppsStore<T extends Context & ActivityContext> {
                 }
             }
         });
+        for (ViewGroup parent : mIconContainers) {
+            forEachIn(parent, FolderIcon.class, FolderIcon::updateDotInfo);
+        }
     }
 
     /**
@@ -244,14 +250,20 @@ public class AllAppsStore<T extends Context & ActivityContext> {
 
     private void updateAllIcons(Consumer<BubbleTextView> action) {
         for (int i = mIconContainers.size() - 1; i >= 0; i--) {
-            ViewGroup parent = mIconContainers.get(i);
-            int childCount = parent.getChildCount();
+            forEachIn(mIconContainers.get(i), BubbleTextView.class, action);
+        }
+    }
 
-            for (int j = 0; j < childCount; j++) {
-                View child = parent.getChildAt(j);
-                if (child instanceof BubbleTextView) {
-                    action.accept((BubbleTextView) child);
-                }
+    /** Also looks inside the cards of the library, but not inside icons. */
+    private static <V extends View> void forEachIn(ViewGroup parent, Class<V> type,
+            Consumer<V> action) {
+        for (int j = 0; j < parent.getChildCount(); j++) {
+            View child = parent.getChildAt(j);
+            if (type.isInstance(child)) {
+                action.accept(type.cast(child));
+            } else if (child instanceof ViewGroup
+                    && (child instanceof S25LibraryCard || parent instanceof S25LibraryCard)) {
+                forEachIn((ViewGroup) child, type, action);
             }
         }
     }

@@ -23,6 +23,9 @@ import static com.android.launcher3.icons.GraphicsUtils.setColorAlphaBound;
 import static com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR;
 
 import android.animation.Animator;
+import androidx.annotation.Nullable;
+import app.lawnchair.s25.S25Glass;
+import app.lawnchair.s25.S25Style;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
@@ -91,6 +94,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
 
     float mScale = 1f;
     private int mBgColor;
+    private @Nullable S25Glass mGlass;
     private int mStrokeColor;
     private int mDotColor;
     private float mStrokeWidth;
@@ -194,6 +198,8 @@ public class PreviewBackground extends DelegatedCellDrawing {
         mDotColor = dotColorOption.getColorPreferenceEntry().getLightColor().invoke(context);
         mStrokeColor = ColorTokens.FolderIconBorderColor.resolveColor(context);
         mBgColor = LawnchairUtilsKt.resolveFolderPreviewColor(context);
+        mGlass = LawnchairUtilsKt.getCustomFolderColor(context) == 0
+                ? new S25Glass(context, /* text= */ false) : null;
         ta.recycle();
 
         DeviceProfile grid = activity.getDeviceProfile();
@@ -283,7 +289,32 @@ public class PreviewBackground extends DelegatedCellDrawing {
         return mDotColor;
     }
 
+    /** Whether glass is drawn instead of the plain color, which happens unless the user picked a color. */
+    public boolean isGlass() {
+        return mGlass != null;
+    }
+
+    private void drawGlass(Canvas canvas) {
+        int size = getScaledRadius() * 2;
+        int x = getOffsetX();
+        int y = getOffsetY();
+        mGlass.setBounds(x, y, x + size, y + size);
+        mGlass.setCornerRadius(size * S25Style.ICON_CORNER);
+        mGlass.setAlpha(LawnchairUtilsKt.getFolderPreviewAlpha(mContext));
+        if (mDrawingDelegate != null) {
+            int[] cell = new int[2];
+            mDrawingDelegate.cellToPoint(mDelegateCellX, mDelegateCellY, cell);
+            mGlass.drawIn(canvas, mDrawingDelegate, cell[0], cell[1]);
+        } else {
+            mGlass.drawIn(canvas, mInvalidateDelegate, 0, 0);
+        }
+    }
+
     public void drawBackground(Canvas canvas) {
+        if (mGlass != null) {
+            drawGlass(canvas);
+            return;
+        }
         mPaint.setStyle(Paint.Style.FILL);
         mPaint.setColor(getBgColor());
 
@@ -376,7 +407,7 @@ public class PreviewBackground extends DelegatedCellDrawing {
     }
 
     public void drawBackgroundStroke(Canvas canvas) {
-        if (!DRAW_STROKE) {
+        if (!DRAW_STROKE || mGlass != null) {
             return;
         }
         mPaint.setColor(setColorAlphaBound(mStrokeColor, mStrokeAlpha));

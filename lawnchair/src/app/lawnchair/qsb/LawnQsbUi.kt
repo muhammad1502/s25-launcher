@@ -346,7 +346,7 @@ fun LawnQsbUi(
         .fillMaxWidth()
         .semantics { contentDescription = state.contentDescription }
         .clip(shape)
-        .background(ComposeColor(style.backgroundColor).copy(alpha = style.backgroundAlpha), shape)
+        .background(ComposeColor(style.backgroundColor).let { it.copy(alpha = it.alpha * style.backgroundAlpha) }, shape)
         .combinedClickable(
             onClick = actions.onQsbClick,
             onLongClick = actions.onQsbLongClick,

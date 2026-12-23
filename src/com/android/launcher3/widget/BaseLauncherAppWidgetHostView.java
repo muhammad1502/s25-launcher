@@ -18,6 +18,7 @@ package com.android.launcher3.widget;
 
 import android.content.Context;
 import android.graphics.Outline;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -25,6 +26,8 @@ import android.view.ViewOutlineProvider;
 import android.widget.RemoteViews;
 
 import androidx.annotation.UiThread;
+
+import app.lawnchair.s25.S25IconKt;
 
 import com.android.launcher3.R;
 import com.android.launcher3.util.Executors;
@@ -55,7 +58,9 @@ public abstract class BaseLauncherAppWidgetHostView extends NavigableAppWidgetHo
             if (mEnforcedRectangle.isEmpty() || mEnforcedCornerRadius <= 0) {
                 outline.setEmpty();
             } else {
-                outline.setRoundRect(mEnforcedRectangle, mEnforcedCornerRadius);
+                Path path = S25IconKt.s25Path(mEnforcedRectangle.width(), mEnforcedRectangle.height(), mEnforcedCornerRadius);
+                path.offset(mEnforcedRectangle.left, mEnforcedRectangle.top);
+                outline.setPath(path);
             }
         }
     };
@@ -125,8 +130,8 @@ public abstract class BaseLauncherAppWidgetHostView extends NavigableAppWidgetHo
             return;
         }
         View background = RoundedCornerEnforcement.findBackground(this);
-        if (background == null
-                || RoundedCornerEnforcement.hasAppWidgetOptedOut(background)) {
+        // Also for widgets that round themselves: they all do it a little differently.
+        if (background == null) {
             resetRoundedCorners();
             return;
         }

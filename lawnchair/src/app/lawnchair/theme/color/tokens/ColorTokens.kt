@@ -1,5 +1,7 @@
 package app.lawnchair.theme.color.tokens
 
+import app.lawnchair.s25.S25Style
+import app.lawnchair.s25.S25Theme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -77,6 +79,12 @@ object ColorTokens {
 
     @JvmField val SurfaceBrightColor = DayNightColorToken(Neutral2_600.setLStar(98.0), Neutral2_600.setLStar(24.0))
 
+    /** Text on glass. The S25 look takes its colors from S25Theme, so they do not shift with the wallpaper. */
+    @JvmField val Ink = DayNightColorToken(S25Theme.Light.ink.token, S25Theme.Dark.ink.token)
+
+    /** Text and dots on the wallpaper itself. */
+    @JvmField val InkOnWallpaper = DarkTextColorToken(S25Theme.Dark.ink.token, S25Theme.Light.ink.token)
+
     @JvmField val ColorAccent = DayNightColorToken(Accent1_600, Accent1_100)
 
     @JvmField val ColorBackground = DayNightColorToken(Neutral1_50, Neutral1_900)
@@ -85,7 +93,7 @@ object ColorTokens {
 
     @JvmField val ColorPrimary = DayNightColorToken(Neutral1_50, Neutral1_900)
 
-    @JvmField val TextColorPrimary = DayNightColorToken(Neutral1_900, Neutral1_50)
+    @JvmField val TextColorPrimary = Ink
 
     @JvmField val TextColorPrimaryInverse = TextColorPrimary.inverse()
 
@@ -93,7 +101,7 @@ object ColorTokens {
 
     @JvmField val AllAppsHeaderProtectionColor = DayNightColorToken(SurfaceContainerHighest, SurfaceContainerLow)
 
-    @JvmField val AllAppsScrimColor = StaticColorToken(0x404040).setAlpha(.40f)
+    @JvmField val AllAppsScrimColor = DayNightColorToken(S25Theme.Light.sheet.token, S25Theme.Dark.sheet.token)
 
     @JvmField val AllAppsTabBackground = DayNightColorToken(Neutral1_100, Neutral1_800.setLStar(22.0))
 
@@ -131,21 +139,26 @@ object ColorTokens {
             if (translucent) setAlpha(translucentIntensity) else this
         }
 
-    @JvmField val SearchboxHighlight = DayNightColorToken(Neutral2_600.setLStar(98.0), Neutral1_800)
+    /** Of the search field's hint, and of the drawer's scrollbar. */
+    @JvmField val SearchHint = Ink.setAlpha(.6f)
 
-    @JvmField val SearchboxHighlightBlur = SearchboxHighlight.setAlpha(.54f)
+    @JvmField val ScrollThumb = Ink.setAlpha(.5f)
 
-    @JvmField val DotColor = Accent3_200
+    @JvmField val SearchboxHighlight = DayNightColorToken(S25Theme.Light.field.token, S25Theme.Dark.field.token)
+
+    @JvmField val SearchboxHighlightBlur = SearchboxHighlight
+
+    @JvmField val DotColor = StaticColorToken(S25Style.BADGE.toLong())
 
     @JvmField val FolderBackgroundColor = DayNightColorToken(Neutral1_50.setLStar(94.0), Neutral2_900.setLStar(12.0))
 
     @JvmField val FolderIconBorderColor = StaticColorToken(0xFFF5F5F5) // Material Grey 100
 
-    @JvmField val FolderPaginationColor = DayNightColorToken(Accent1_600, Accent1_200)
+    @JvmField val FolderPaginationColor = Ink
 
     @JvmField val FolderPreviewColor = DayNightColorToken(Accent2_200, Neutral1_900.setLStar(12.0))
 
-    @JvmField val PopupColorPrimary = DayNightColorToken(Accent2_50, Neutral2_800)
+    @JvmField val PopupColorPrimary = AllAppsScrimColor
 
     @JvmField val PopupColorSecondary = DayNightColorToken(Neutral2_100, Neutral1_900)
 
@@ -173,9 +186,9 @@ object ColorTokens {
 
     @JvmField val AccentRippleColor = DayNightColorToken(Accent2_50, Accent1_300)
 
-    @JvmField val WorkspaceAccentColor = DarkTextColorToken(Accent1_100, Accent1_900)
+    @JvmField val WorkspaceAccentColor = InkOnWallpaper
 
-    @JvmField val DropTargetHoverTextColor = DarkTextColorToken(Accent1_900, Accent1_100)
+    @JvmField val DropTargetHoverTextColor = DarkTextColorToken(S25Theme.Light.ink.token, S25Theme.Dark.ink.token)
 
     @JvmField val WidgetListRowColor = DayNightColorToken(Neutral1_10, Neutral2_800)
 
@@ -204,10 +217,7 @@ object ColorTokens {
 
     @JvmField val shade_panel_bg_color = Surface.setAlpha(0.32f)
 
-    @JvmField val pageIndicatorDotColor = DayNightColorToken(
-        Accent1_600,
-        Accent1_500,
-    )
+    @JvmField val pageIndicatorDotColor = InkOnWallpaper
 }
 
 @Composable
@@ -216,3 +226,5 @@ fun colorToken(token: ColorToken): Color {
     val intColor = token.resolveColor(context)
     return Color(intColor)
 }
+
+private val Int.token get() = StaticColorToken(toLong())

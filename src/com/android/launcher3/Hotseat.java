@@ -27,6 +27,7 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
@@ -65,6 +66,10 @@ import app.lawnchair.hotseat.HotseatMode;
 import app.lawnchair.hotseat.HotseatPagedView;
 import app.lawnchair.hotseat.LawnchairHotseat;
 import app.lawnchair.preferences.PreferenceManager;
+import app.lawnchair.s25.S25Glass;
+import app.lawnchair.s25.S25GlassTracker;
+import app.lawnchair.s25.S25Style;
+import app.lawnchair.theme.color.ColorOption;
 import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
 import app.lawnchair.preferences2.PreferenceManager2;
 
@@ -118,6 +123,7 @@ public class Hotseat extends FrameLayout implements Insettable {
     private final int mPageIndicatorHeight;
 
     private final ActivityContext mActivity;
+    private @Nullable S25Glass mGlass;
 
     PreferenceManager2 preferenceManager2;
     PreferenceManager preferenceManager;
@@ -205,6 +211,12 @@ public class Hotseat extends FrameLayout implements Insettable {
 
     private void setUpBackground() {
         if(!preferenceManager.getHotseatBG().get()) return;
+        if (PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatBackgroundColor()) instanceof ColorOption.Default) {
+            mGlass = new S25Glass(getContext(), /* text= */ false);
+            setWillNotDraw(false);
+            new S25GlassTracker(this, this::invalidate);
+            return;
+        }
 
         var bgColor = PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatBackgroundColor());
         var transparency = preferenceManager.getHotseatBGAlpha().get();
@@ -227,6 +239,32 @@ public class Hotseat extends FrameLayout implements Insettable {
         InsetDrawable bg = new InsetDrawable(background,
                 insetHorizontalLeft, insetVerticalTop, insetHorizontalRight, insetVerticalBottom);
         setBackground(bg);
+    }
+
+    /** Where the dock starts, in this view. */
+    public int getGlassTop() {
+        CellLayout page = getCurrentPageLayout();
+        if (page == null) return 0;
+        DeviceProfile dp = mActivity.getDeviceProfile();
+        return mPagedView.getTop() + page.getTop() + page.getPaddingTop() + Math.max(0, dp.hotseatCellHeightPx - dp.iconSizePx) / 2
+                - Math.round(S25Style.EDGE * getResources().getDisplayMetrics().density);
+    }
+
+    /** The glass is as wide as the screen allows and as high as the icons need, with the same space on every side. */
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        CellLayout page = getCurrentPageLayout();
+        if (mGlass == null || mHasVerticalHotseat || page == null || mIconsContainer.getAlpha() == 0) return;
+        DeviceProfile dp = mActivity.getDeviceProfile();
+        float density = getResources().getDisplayMetrics().density;
+        int edge = Math.round(S25Style.EDGE * density);
+        int spare = Math.max(0, dp.hotseatCellHeightPx - dp.iconSizePx) / 2;
+        int top = getGlassTop() + edge - spare;
+        int bottom = top + dp.hotseatCellHeightPx * dp.numHotseatRows;
+        mGlass.setBounds(edge, top + spare - edge, getWidth() - edge, bottom - spare + edge);
+        mGlass.setAlpha(Math.round(255 * mIconsContainer.getAlpha() * preferenceManager.getHotseatBGAlpha().get() / 100f));
+        mGlass.drawIn(canvas, this, 0, 0);
     }
 
     /** Provides translation X for hotseat icons for the channel. */

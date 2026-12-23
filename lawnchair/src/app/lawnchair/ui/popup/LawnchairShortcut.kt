@@ -30,6 +30,7 @@ import app.lawnchair.ui.preferences.PreferenceActivity
 import app.lawnchair.ui.preferences.navigation.AppDrawerAppListToFolder
 import app.lawnchair.views.ComposeBottomSheet
 import com.android.launcher3.AbstractFloatingView
+import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_TASK
 import com.android.launcher3.R
@@ -88,6 +89,12 @@ class LawnchairShortcut {
                 true,
             ) != null
         }
+
+        val EDIT_HOME =
+            SystemShortcut.Factory { activity: LawnchairLauncher, itemInfo, originalView ->
+                val onHome = itemInfo.container == Favorites.CONTAINER_DESKTOP || itemInfo.container == Favorites.CONTAINER_HOTSEAT || itemInfo.container > 0
+                if (!onHome || PreferenceManager2.getInstance(activity).lockHomeScreen.firstCached()) null else EditHome(activity, itemInfo, originalView)
+            }
 
         val CUSTOMIZE =
             SystemShortcut.Factory { activity: LawnchairLauncher, itemInfo, originalView ->
@@ -192,12 +199,20 @@ class LawnchairShortcut {
         }
     }
 
+    class EditHome(private val launcher: LawnchairLauncher, itemInfo: ItemInfo, originalView: View) :
+        SystemShortcut<LawnchairLauncher>(R.drawable.enter_home_gardening_icon, R.string.s25_edit_home, launcher, itemInfo, originalView) {
+        override fun onClick(view: View) {
+            AbstractFloatingView.closeAllOpenViews(launcher)
+            launcher.edit?.start()
+        }
+    }
+
     class Customize(
         private val launcher: LawnchairLauncher,
         private val appInfo: ModelAppInfo,
         itemInfo: ItemInfo,
         originalView: View,
-    ) : SystemShortcut<LawnchairLauncher>(R.drawable.ic_edit, R.string.action_customize, launcher, itemInfo, originalView) {
+    ) : SystemShortcut<LawnchairLauncher>(R.drawable.ic_palette, R.string.action_customize, launcher, itemInfo, originalView) {
 
         override fun onClick(v: View) {
             val outObj = Array<Any?>(1) { null }

@@ -151,8 +151,8 @@ public class ClippedFolderIconLayoutRule {
             result[0] = result[1] = mAvailableSpace / 2 - (mIconSize * scaleForItem(1, 0)) / 2;
             return;
         }
-        // The case of two items is homomorphic to the case of one.
-        curNumItems = Math.max(curNumItems, 2);
+        // Icons always sit in the same two by two grid, so a folder with two of them looks like the start of a full one.
+        curNumItems = Math.max(curNumItems, MAX_NUM_ITEMS_IN_PREVIEW);
 
         // We model the preview as a circle of items starting in the appropriate piece of the
         // upper left quadrant (to achieve horizontal and vertical symmetry).
@@ -212,7 +212,7 @@ public class ClippedFolderIconLayoutRule {
         float scale;
         if (page > 0) {
             scale = MIN_SCALE;
-        } else if (numItems <= 3) {
+        } else if (mCenterSingleItem && numItems == 1) {
             scale = MAX_SCALE;
         } else {
             scale = MIN_SCALE;

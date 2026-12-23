@@ -51,6 +51,7 @@ import androidx.core.os.UserManagerCompat
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.s25.S25Theme
 import app.lawnchair.theme.color.ColorOption
 import app.lawnchair.theme.color.tokens.ColorTokens
 import com.android.launcher3.BaseActivity
@@ -162,9 +163,13 @@ fun overrideAllAppsTextColor(textView: TextView) {
     val context = textView.context
     val luminance = getAllAppsBaseColor(context, ColorTokens.AllAppsScrimColor.resolveColor(context)).luminance
     val opacity = PreferenceManager.getInstance(context).drawerOpacity.get()
-    if (luminance > 0.5f || opacity <= 0.3f) {
-        textView.setTextColor(Themes.getAttrColor(context, R.attr.allAppsAlternateTextColor))
-    }
+    textView.setTextColor(
+        when {
+            opacity <= 0.3f -> ColorTokens.InkOnWallpaper.resolveColor(context)
+            luminance > 0.5f -> S25Theme.Light.ink
+            else -> S25Theme.Dark.ink
+        },
+    )
 }
 
 @Suppress("UNCHECKED_CAST")

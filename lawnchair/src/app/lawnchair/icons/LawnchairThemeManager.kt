@@ -11,7 +11,10 @@ import app.lawnchair.preferences2.firstCached
 import app.lawnchair.theme.ThemeProvider
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.concurrent.annotations.Ui
+import app.lawnchair.s25.S25Icon
+import app.lawnchair.s25.S25Style
 import com.android.launcher3.dagger.ApplicationContext
+import com.android.launcher3.graphics.ShapeDelegate
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.icons.mono.MonoIconThemeController
@@ -55,6 +58,8 @@ constructor(
         prefs1.forceIconMonochrome,
         prefs1.prioritizeThemedIconSource,
         prefs1.launcherTheme,
+        prefs1.s25Icons,
+        prefs1.iconPackPackage,
     )
 
     private val prefListener = PreferenceChangeListener {
@@ -157,17 +162,21 @@ constructor(
             } else {
                 ""
             }
-        val combinedKey = "$appShapeKey:$folderShapeKey:$themedColorsKey"
+        val combinedKey = "$appShapeKey:$folderShapeKey:$themedColorsKey:${S25Icon.state(context)}"
 
         val appShape =
-            if (oldState != null && (oldState.iconShape as? PathShapeDelegate)?.iconShape == currentAppShape) {
+            if (currentAppShape is IconShape.SystemBased) {
+                S25_SHAPE
+            } else if (oldState != null && (oldState.iconShape as? PathShapeDelegate)?.iconShape == currentAppShape) {
                 oldState.iconShape
             } else {
                 PathShapeDelegate(currentAppShape)
             }
 
         val folderShape =
-            if (oldState != null && (oldState.folderShape as? PathShapeDelegate)?.iconShape == currentFolderShape) {
+            if (currentFolderShape is IconShape.SystemBased) {
+                S25_SHAPE
+            } else if (oldState != null && (oldState.folderShape as? PathShapeDelegate)?.iconShape == currentFolderShape) {
                 oldState.folderShape
             } else {
                 PathShapeDelegate(currentFolderShape)
@@ -183,6 +192,9 @@ constructor(
         )
     }
 }
+
+/** What icons and folders have unless another shape is chosen. Circular corners, because the GPU can clip to those itself. */
+private val S25_SHAPE = ShapeDelegate.RoundedSquare(2 * S25Style.ICON_CORNER)
 
 // Reuse controllers to allow the equality check in verifyIconState.
 private val MONO_THEME_CONTROLLER = MonoIconThemeController()

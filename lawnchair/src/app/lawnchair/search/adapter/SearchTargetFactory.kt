@@ -536,13 +536,14 @@ object SettingsTarget {
     }
 
     fun formatSettingTitle(rawTitle: String?): String {
+        if (rawTitle != null && '_' !in rawTitle) return rawTitle // a name, not a constant
         return rawTitle?.replace('_', ' ')
             ?.replace("ACTION", "")
             ?.lowercase()
             ?.split(' ')
             ?.joinToString(" ") {
                 it.replaceFirstChar { char -> char.uppercase(Locale.ROOT) }
-            }.orEmpty()
+            }?.trim().orEmpty()
     }
 }
 

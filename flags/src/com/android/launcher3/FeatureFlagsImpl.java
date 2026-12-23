@@ -13,14 +13,14 @@ public final class FeatureFlagsImpl implements FeatureFlags {
 
 
     public boolean allAppsBlur() {
-        return true;
+        return false; // the drawer draws the wallpaper softened once, instead of blurring the screen every frame
     }
 
     @Override
 
 
     public boolean allAppsSheetForHandheld() {
-        return true;
+        return false; // the drawer fills the screen
     }
 
     @Override

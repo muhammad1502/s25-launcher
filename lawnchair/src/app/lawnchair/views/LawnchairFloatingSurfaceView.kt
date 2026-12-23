@@ -1,9 +1,5 @@
 package app.lawnchair.views
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -14,35 +10,23 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.util.Log
-import android.util.Pair
 import android.view.MotionEvent
-import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewTreeObserver.OnGlobalLayoutListener
 import androidx.core.graphics.createBitmap
-import androidx.dynamicanimation.animation.DynamicAnimation
-import androidx.dynamicanimation.animation.SpringAnimation
-import androidx.dynamicanimation.animation.SpringForce
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.launcher
-import com.android.app.animation.Interpolators
 import com.android.launcher3.AbstractFloatingView
-import com.android.launcher3.CellLayout
 import com.android.launcher3.GestureNavContract
 import com.android.launcher3.Insettable
-import com.android.launcher3.LauncherAnimUtils
-import com.android.launcher3.QuickstepTransitionManager.CONTENT_SCALE_DURATION
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
-import com.android.launcher3.statehandlers.DepthController
 import com.android.launcher3.util.Executors
-import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.window.RefreshRateTracker.Companion.getSingleFrameMs
 import com.android.launcher3.views.FloatingIconView.getLocationBoundsForView
 import com.android.launcher3.views.FloatingIconViewCompanion.setPropertiesVisible
-import java.util.function.Consumer
 import kotlin.math.roundToInt
 
 class LawnchairFloatingSurfaceView @JvmOverloads constructor(
@@ -128,110 +112,6 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
         updateIconLocation()
     }
 
-    fun getLauncherContentAnimator(
-        startDelay: Int,
-    ): Pair<AnimatorSet?, Runnable?> {
-        val launcherAnimator = AnimatorSet()
-        val endListener: Runnable?
-
-        val scales = floatArrayOf(mDeviceProfile.workspaceContentScale, 1f)
-
-        mLauncher.pauseExpensiveViewUpdates()
-
-        val viewsToAnimate: MutableList<View?> = ArrayList<View?>()
-        val workspace = mLauncher.workspace
-        workspace.forEachVisiblePage(
-            Consumer { view: View? -> viewsToAnimate.add((view as CellLayout).shortcutsAndWidgets) },
-        )
-        viewsToAnimate.add(mLauncher.hotseat)
-
-        viewsToAnimate.forEach(
-            Consumer { view: View? ->
-                val scaleAnim =
-                    ObjectAnimator.ofFloat<View?>(view, LauncherAnimUtils.SCALE_PROPERTY, *scales)
-                        .setDuration(CONTENT_SCALE_DURATION.toLong() * 3)
-                scaleAnim.interpolator = Interpolators.DECELERATE_1_5
-                launcherAnimator.play(scaleAnim)
-            },
-        )
-
-        endListener = Runnable {
-            viewsToAnimate.forEach(
-                Consumer { view: View? ->
-                    LauncherAnimUtils.SCALE_PROPERTY.set(view, 1f)
-                    view!!.setLayerType(LAYER_TYPE_NONE, null)
-                },
-            )
-            mLauncher.resumeExpensiveViewUpdates()
-        }
-
-        launcherAnimator.setStartDelay(startDelay.toLong())
-        return Pair<AnimatorSet?, Runnable?>(launcherAnimator, endListener)
-    }
-
-    private fun getBackgroundAnimator(): ObjectAnimator {
-        val depthController = DepthController(mLauncher)
-        val targetDepth = mLauncher.stateManager.state.getDepth<LawnchairLauncher?>(mLauncher)
-
-        val backgroundRadiusAnim = createDepthAnimator(
-            depthController,
-            targetDepth,
-            onEnd = {
-                if (Utilities.ATLEAST_R) {
-                    val viewRootImpl = mLauncher.dragLayer.getViewRootImpl()
-                    val parent = viewRootImpl?.surfaceControl
-                    val dimLayer: SurfaceControl = SurfaceControl.Builder()
-                        .setName("Blur layer")
-                        .setParent(parent)
-                        .setOpaque(false)
-                        .setEffectLayer()
-                        .build()
-
-                    createDepthAnimator(
-                        depthController,
-                        mLauncher.depthController.stateDepth.value,
-                    ) {
-                        depthController.dispose()
-                        SurfaceControl.Transaction().remove(dimLayer).apply()
-                    }.start()
-                } else {
-                    createDepthAnimator(
-                        depthController,
-                        mLauncher.depthController.stateDepth.value,
-                    ) {
-                        depthController.dispose()
-                    }.start()
-                }
-            },
-        )
-
-        return backgroundRadiusAnim
-    }
-
-    private fun createDepthAnimator(
-        depthController: DepthController,
-        targetDepth: Float,
-        onEnd: (() -> Unit)? = null,
-    ): ObjectAnimator {
-        return ObjectAnimator.ofFloat(
-            depthController.stateDepth,
-            MultiPropertyFactory.MULTI_PROPERTY_VALUE,
-            targetDepth,
-        ).apply {
-            duration = CONTENT_SCALE_DURATION.toLong() * 2
-            interpolator = Interpolators.DECELERATE_2
-            onEnd?.let {
-                addListener(
-                    object : AnimatorListenerAdapter() {
-                        override fun onAnimationEnd(animation: Animator) {
-                            it()
-                        }
-                    },
-                )
-            }
-        }
-    }
-
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         getViewTreeObserver().removeOnGlobalLayoutListener(this)
@@ -297,7 +177,6 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
                 if (mIcon == null) return@post
                 drawIconOnBitmap()
                 drawOnSurface()
-                bouncyIcon()
             }
         }
     }
@@ -324,25 +203,6 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
             }
             setCurrentIconVisible(false)
         }
-    }
-
-    private fun bouncyIcon() {
-        mIcon ?: return
-
-        val (startX, startY) = mIconPosition.left to mIconPosition.top - ((height * 0.2f) / 3)
-
-        listOf(
-            SpringAnimation(mIcon, DynamicAnimation.TRANSLATION_X, 1f).apply {
-                spring = SpringForce(1f).setStiffness(SpringForce.STIFFNESS_LOW)
-                    .setDampingRatio(SpringForce.DAMPING_RATIO_HIGH_BOUNCY)
-                setStartVelocity((mIconPosition.left - startX) * 2)
-            },
-            SpringAnimation(mIcon, DynamicAnimation.TRANSLATION_Y, 1f).apply {
-                spring = SpringForce(1f).setStiffness(SpringForce.STIFFNESS_LOW)
-                    .setDampingRatio(SpringForce.DAMPING_RATIO_HIGH_BOUNCY)
-                setStartVelocity((mIconPosition.top - startY) * 3)
-            },
-        ).forEach { it.start() }
     }
 
     private fun sendIconInfo() {
@@ -408,22 +268,8 @@ class LawnchairFloatingSurfaceView @JvmOverloads constructor(
             view.mContract = contract
             view.mIsOpen = true
 
-            val anim = AnimatorSet()
-            val startDelay = launcher.getSingleFrameMs()
-            val launcherContentAnimator: Pair<AnimatorSet?, Runnable?> =
-                view.getLauncherContentAnimator(startDelay)
-            anim.playTogether(launcherContentAnimator.first, view.getBackgroundAnimator())
-            anim.addListener(
-                object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        launcherContentAnimator.second!!.run()
-                    }
-                },
-            )
-
             view.removeViewImmediate()
             launcher.dragLayer.addView(view)
-            anim.start()
             view.getIcon()?.let {
                 launcher.showFullScreenOverlay(endView = it) {}
             }

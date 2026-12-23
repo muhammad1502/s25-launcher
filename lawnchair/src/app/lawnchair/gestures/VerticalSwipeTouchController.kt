@@ -7,6 +7,7 @@ import androidx.lifecycle.lifecycleScope
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.gestures.config.GestureHandlerConfig
 import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.s25.S25Panel
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.LauncherState
 import com.android.launcher3.Utilities
@@ -28,6 +29,9 @@ class VerticalSwipeTouchController(
 
     private var overrideSwipeUp = false
     private var overrideSwipeDown = false
+    private var onTheRight: GestureHandlerConfig = GestureHandlerConfig.NoOp
+    private var panel: S25Panel? = null
+    private var panelFrom = 0f
     private var overrideTwoFingerSwipeUp = false
     private var overrideTwoFingerSwipeDown = false
 
@@ -52,7 +56,10 @@ class VerticalSwipeTouchController(
                 .onEach { overrideSwipeUp = it != prefs.swipeUpGestureHandler.defaultValue && it !is GestureHandlerConfig.OpenAppDrawer }
                 .launchIn(this)
             prefs.swipeDownGestureHandler.get()
-                .onEach { overrideSwipeDown = it != prefs.swipeDownGestureHandler.defaultValue && it !is GestureHandlerConfig.OpenNotifications }
+                .onEach { overrideSwipeDown = it !is GestureHandlerConfig.OpenNotifications }
+                .launchIn(this)
+            prefs.swipeDownRightGestureHandler.get()
+                .onEach { onTheRight = it }
                 .launchIn(this)
             // Override when a custom gesture handler is configured, as launcher does not handle these by default
             prefs.twoFingerSwipeUpGestureHandler.get()
@@ -124,6 +131,7 @@ class VerticalSwipeTouchController(
     }
 
     override fun onDrag(displacement: PointF, motionEvent: MotionEvent): Boolean {
+        panel?.pull(displacement.y - panelFrom)
         if (triggered) return true
         val velocity = computeVelocity(displacement.y - currentDisplacement, motionEvent.eventTime)
         if (velocity.absoluteValue > TRIGGER_VELOCITY) {
@@ -136,7 +144,14 @@ class VerticalSwipeTouchController(
                     gestureController.onTwoFingerSwipeUp()
                 }
             } else {
-                if (effectivePointerCount == 1 && overrideSwipeDown) {
+                if (effectivePointerCount == 1 && isOnTheRight()) {
+                    if (onTheRight is GestureHandlerConfig.OpenPanel) {
+                        panelFrom = displacement.y
+                        panel = S25Panel.show(launcher).also { it.pull(0f) }
+                    } else {
+                        gestureController.onSwipeDownRight()
+                    }
+                } else if (effectivePointerCount == 1 && overrideSwipeDown) {
                     gestureController.onSwipeDown()
                 } else if (effectivePointerCount == 2 && overrideTwoFingerSwipeDown) {
                     gestureController.onTwoFingerSwipeDown()
@@ -148,8 +163,13 @@ class VerticalSwipeTouchController(
 
     override fun onDragEnd(velocity: PointF) {
         detector.finishedScrolling()
+        panel?.release(velocity.y * 1000) // from pixels a millisecond
+        panel = null
         maxPointerCount = 0
     }
+
+    /** The side of the screen where One UI and iOS keep their controls. */
+    private fun isOnTheRight() = onTheRight !is GestureHandlerConfig.NoOp && downX > launcher.dragLayer.width * 2 / 3f
 
     private fun getSwipeDirection(pointerCount: Int): Int {
         var directions = 0
@@ -158,7 +178,7 @@ class VerticalSwipeTouchController(
                 if (overrideSwipeUp) {
                     directions = directions or BothAxesSwipeDetector.DIRECTION_UP
                 }
-                if (overrideSwipeDown) {
+                if (overrideSwipeDown || isOnTheRight()) {
                     directions = directions or BothAxesSwipeDetector.DIRECTION_DOWN
                 }
             }

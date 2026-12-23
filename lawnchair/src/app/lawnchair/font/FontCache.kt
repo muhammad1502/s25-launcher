@@ -59,61 +59,11 @@ class FontCache @Inject constructor(
                 .toList()
         }
 
-    val uiRegular = ResourceFont(
-        context,
-        R.font.googlesansflex_variable,
-        "Google Sans Flex " + context.getString(R.string.font_weight_medium),
-        mapOf(
-            FontAxes.WEIGHT to FontWeight.Normal.weight.toFloat(),
-            FontAxes.ROUNDNESS to 100f,
-            FontAxes.GRADE to 100f,
-        ),
-    )
-
-    val uiMedium = ResourceFont(
-        context,
-        R.font.googlesansflex_variable,
-        "Google Sans Flex " + context.getString(R.string.font_weight_medium),
-        mapOf(
-            FontAxes.WEIGHT to FontWeight.Medium.weight.toFloat(),
-            FontAxes.ROUNDNESS to 100f,
-            FontAxes.GRADE to 0f,
-        ),
-    )
-
-    val uiText = ResourceFont(
-        context,
-        R.font.googlesansflex_variable,
-        "Google Sans Flex " + context.getString(R.string.font_weight_medium),
-        mapOf(
-            FontAxes.WEIGHT to FontWeight.Normal.weight.toFloat(),
-            FontAxes.ROUNDNESS to 100f,
-            FontAxes.GRADE to 0f,
-        ),
-    )
-
-    val uiTextMedium = ResourceFont(
-        context,
-        R.font.googlesansflex_variable,
-        "Google Sans Flex " + context.getString(R.string.font_weight_medium),
-        mapOf(
-            FontAxes.WEIGHT to FontWeight.Medium.weight.toFloat(),
-            FontAxes.ROUNDNESS to 100f,
-            FontAxes.GRADE to 100f,
-        ),
-    )
-
-    /**
-     * A Google Sans Flex [ResourceFont] with the given variation [axes]. Used to back the AOSP
-     * Material 3 Expressive `variable-*` font family names, mirroring
-     * [app.lawnchair.ui.theme.GoogleSansFlex].
-     */
-    fun googleSansFlexVariable(axes: Map<String, Float>): ResourceFont = ResourceFont(
-        context,
-        R.font.googlesansflex_variable,
-        "Google Sans Flex",
-        axes,
-    )
+    // The phone's own font, which the user may have changed, so the launcher matches its widgets and every other app.
+    val uiRegular = SystemFont("sans-serif")
+    val uiMedium = SystemFont("sans-serif-medium")
+    val uiText = uiRegular
+    val uiTextMedium = uiMedium
 
     suspend fun getTypeface(font: Font): Typeface? {
         return loadFontAsync(font).await()?.typeface

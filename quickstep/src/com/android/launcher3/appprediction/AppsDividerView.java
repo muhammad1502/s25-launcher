@@ -143,9 +143,8 @@ public class AppsDividerView extends View implements FloatingHeaderRow {
                 }
             }
 
-            if (mShowAllAppsLabel && sectionCount > 0) {
-                dividerType = DividerType.ALL_APPS_LABEL;
-            } else if (sectionCount == 1) {
+            // S25: no label, as the switch between categories and A to Z comes right below.
+            if (sectionCount == 1) {
                 dividerType = DividerType.LINE;
             } else {
                 dividerType = DividerType.NONE;

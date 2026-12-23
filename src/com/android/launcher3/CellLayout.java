@@ -904,7 +904,7 @@ public class CellLayout extends ViewGroup {
      *
      * @param result Array of 2 ints to hold the x and y coordinate of the point
      */
-    void cellToPoint(int cellX, int cellY, int[] result) {
+    public void cellToPoint(int cellX, int cellY, int[] result) {
         cellToRect(cellX, cellY, 1, 1, mTempRect);
         result[0] = mTempRect.left;
         result[1] = mTempRect.top;

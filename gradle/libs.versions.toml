@@ -38,6 +38,7 @@ rikka-refine = { id = "dev.rikka.tools.refine", version.ref = "refine" }
 diffplug-spotless = "com.diffplug.spotless:8.12.0"
 
 [libraries]
+kyant-shapes = "io.github.kyant0:shapes:1.2.1"
 # AndroidX
 androidx-activity-compose = "androidx.activity:activity-compose:1.13.1"
 androidx-benchmark-macro-junit4 = "androidx.benchmark:benchmark-macro-junit4:1.5.0"

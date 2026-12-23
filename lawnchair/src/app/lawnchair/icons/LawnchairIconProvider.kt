@@ -37,6 +37,9 @@ import app.lawnchair.util.isPackageInstalled
 import app.lawnchair.util.requireSystemService
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
+import app.lawnchair.s25.S25Artwork
+import app.lawnchair.s25.S25Icon
+import app.lawnchair.s25.hasArtwork
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.graphics.ThemeManager
@@ -155,6 +158,10 @@ class LawnchairIconProvider @Inject constructor(
             iconPackEntry = iconEntry.resolveDynamicCalendar(getDay())
         }
 
+        if (iconEntry == null && hasArtwork(packageName) && S25Icon.isOn(context)) {
+            return S25Artwork(context, packageName)
+        }
+
         val iconPackIcon = iconPackEntry?.let { iconPackProvider.getDrawable(it, iconDpi, user) }
         val systemIcon = super.getIcon(info, appInfo, iconDpi)
         val baseIcon = iconPackIcon ?: systemIcon
@@ -242,6 +249,7 @@ class LawnchairIconProvider @Inject constructor(
             "dti=${prefs.drawerThemedIcons.get()}," +
             "fm=${prefs.forceIconMonochrome.get()}," +
             "ptis=$prioritizeThemedIconSource," +
+            "s25=${S25Icon.state(context)}," +
             "ov=$overrideState"
     }
 

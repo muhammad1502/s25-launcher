@@ -54,7 +54,7 @@ fun setThemedIconResource(
             drawable.getDrawable(i).setTint(color)
         }
     } else {
-        drawable.setTint(ColorTokens.ColorAccent.resolveColor(context))
+        drawable.setTint(ColorTokens.TextColorPrimary.resolveColor(context))
     }
 
     return drawable

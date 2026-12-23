@@ -228,7 +228,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                     .fillMaxWidth(0.8f)
                     .background(
                         MaterialTheme.colorScheme.surfaceVariant,
-                        RoundedCornerShape(16.dp),
+                        RoundedCornerShape(24.dp),
                     ),
             )
 
@@ -250,7 +250,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                 }
             }
         },
-        enabledLabel = stringResource(id = R.string.caddy_beta),
+        enabledLabel = stringResource(id = R.string.s25_categories),
         enabledContent = {
             Box(
                 modifier = Modifier
@@ -258,7 +258,7 @@ private fun DrawerLayoutPreference(drawerListAdapter: PreferenceAdapter<Boolean>
                     .fillMaxWidth(0.8f)
                     .background(
                         MaterialTheme.colorScheme.surfaceVariant,
-                        RoundedCornerShape(16.dp),
+                        RoundedCornerShape(24.dp),
                     ),
             )
             Row(modifier = Modifier, horizontalArrangement = Arrangement.SpaceBetween) {

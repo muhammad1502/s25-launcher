@@ -91,7 +91,7 @@
         <item quantity="other">%dy</item>
     </plurals>
 
-    <string name="managed_by_lawnchair">Managed by Lawnchair</string>
+    <string name="managed_by_lawnchair">Managed by S25 Launcher</string>
 
     <!-- When mentioning settings UI -->
     <string name="smartspace_preferences">Preferences</string>
@@ -167,7 +167,7 @@
     <string name="sort_active_items_action">Sort active items</string>
 
     <!-- A11y description -->
-    <string name="accessibility_service_description">To perform certain actions when you use a gesture, such as locking your phone, Lawnchair requires accessibility access.\n\nLawnchair doesn\'t watch your actions, though all accessibility services require this privilege. Lawnchair discards any event sent by the system.\n\nTo lock your phone or open the Recents screen, Lawnchair uses the performGlobalAction accessibility service.</string>
+    <string name="accessibility_service_description">To perform certain actions when you use a gesture, such as locking your phone, S25 Launcher requires accessibility access.\n\nS25 Launcher doesn\'t watch your actions, though all accessibility services require this privilege. S25 Launcher discards any event sent by the system.\n\nTo lock your phone or open the Recents screen, S25 Launcher uses the performGlobalAction accessibility service.</string>
 
     <string name="iconPackPackageDefault" translatable="false">""</string>
 
@@ -227,7 +227,7 @@
     <string name="about_label">About</string>
 
     <string name="app_info_drop_target_label">App info</string>
-    <string name="debug_restart_launcher">Restart Lawnchair</string>
+    <string name="debug_restart_launcher">Restart S25 Launcher</string>
     <string name="experimental_features_label">Experimental features</string>
 
     <!-- Experimental features -->
@@ -312,7 +312,7 @@
 
     -->
 
-    <string name="set_default_launcher_tip">To access shortcuts and additional features, set Lawnchair as your default launcher</string>
+    <string name="set_default_launcher_tip">To access shortcuts and additional features, set S25 Launcher as your default launcher</string>
 
     <string name="notification_dots">Notification dots</string>
     <string name="show_notification_count">Show notification counter</string>
@@ -549,13 +549,13 @@
     <string name="torch_action_off">Tap to turn off</string>
 
     <!-- Onboarding strings -->
-    <string name="onboarding_open_settings_title">Set up Lawnchair</string>
+    <string name="onboarding_open_settings_title">Set up S25 Launcher</string>
     <string name="onboarding_open_settings_subtitle">Long-press on the home screen to open settings</string>
 
-    <string name="onboarding_major_upgrade_title">Meet the new Lawnchair</string>
+    <string name="onboarding_major_upgrade_title">Meet the new S25 Launcher</string>
     <string name="onboarding_major_upgrade_subtitle">See what\'s new</string>
 
-    <string name="onboarding_welcome">Welcome to Lawnchair!</string>
+    <string name="onboarding_welcome">Welcome to S25 Launcher!</string>
     <string name="onboarding_swipe_up">Swipe up to open the app drawer</string>
 
     <!-- Smartspacer strings -->
@@ -569,7 +569,7 @@
 
     <!-- Toggle button for enabling Smartspace -->
     <string name="smartspace_widget_toggle_label">Show on home screen</string>
-    <string name="smartspace_widget_toggle_description">At a Glance can be added to the home screen with the Lawnchair widget</string>
+    <string name="smartspace_widget_toggle_description">At a Glance can be added to the home screen with the S25 Launcher widget</string>
 
     <!-- List of available providers -->
     <string name="smartspace_mode_label">At a Glance provider</string>
@@ -683,7 +683,7 @@
     <string name="pick_app_for_gesture">Pick app</string>
 
     <string name="dt2s_admin_hint_title">Admin permissions required</string>
-    <string name="dt2s_admin_hint">To put the device to sleep, set Lawnchair as a device admin app. Tap \"Open settings\", then tap \"Activate this device admin app.\"</string>
+    <string name="dt2s_admin_hint">To put the device to sleep, set S25 Launcher as a device admin app. Tap \"Open settings\", then tap \"Activate this device admin app.\"</string>
     <string name="dt2s_admin_warning">Gestures to put the device to sleep will be turned off.</string>
 
     <string name="d2ts_recents_a11y_hint_title">Turn on accessibility service</string>
@@ -693,8 +693,8 @@
     <string name="quick_settings_a11y_hint">open the Quick Settings panel</string>
     <string name="recents_screen_a11y_hint">open the Recents screen</string>
 
-    <string name="generic_a11y_hint">To %1$s, turn on the Lawnchair accessibility service. Tap \"Open settings\", choose \"Lawnchair\" and turn on \"Use Lawnchair.\"</string>
-    <string name="generic_a11y_disclaimer">Lawnchair uses Accessibility\'s `performGlobalAction` method to perform this action. This is a sensitive permission that allows monitoring other apps. However, Lawnchair is not configured for that functionality and receives no events.</string>
+    <string name="generic_a11y_hint">To %1$s, turn on the S25 Launcher accessibility service. Tap \"Open settings\", choose \"S25 Launcher\" and turn on \"Use S25 Launcher.\"</string>
+    <string name="generic_a11y_disclaimer">S25 Launcher uses Accessibility\'s `performGlobalAction` method to perform this action. This is a sensitive permission that allows monitoring other apps. However, S25 Launcher is not configured for that functionality and receives no events.</string>
 
     <string name="sleep_mode_label">Sleep mode</string>
     <string name="sleep_mode_auto">Automatic</string>
@@ -707,7 +707,7 @@
     Bug reporting
 
     -->
-    <string name="lawnchair_bug_report">Lawnchair bug report</string>
+    <string name="lawnchair_bug_report">S25 Launcher bug report</string>
     <string name="crash_report_notif_title">%1$s crashed</string>
     <string name="action_upload_crash_report">Upload crash log</string>
 
@@ -854,7 +854,7 @@
     <string name="unfolded_label">Unfolded</string>
     <string name="when_folded_label">When folded</string>
     <string name="when_unfolded_label">When unfolded</string>
-    <string name="unfolded_grid_description">Lawnchair pairs two pages together to fill the larger display</string>
+    <string name="unfolded_grid_description">S25 Launcher pairs two pages together to fill the larger display</string>
     <string name="foldable_columns_error">The folded value must be less than or equal to the unfolded value. It will be automatically adjusted if needed.</string>
     <string name="hotseat_bottom_space_label">Bottom padding</string>
     <string name="page_indicator_height">Page indicator height</string>
@@ -942,7 +942,7 @@
     <string name="folder_animation_speed_fast">Fast</string>
 
     <!-- Quickstep settings -->
-    <string name="quickswitch_ignored_warning">These settings will be ignored because Lawnchair isn\'t set as the Recents screen provider</string>
+    <string name="quickswitch_ignored_warning">These settings will be ignored because S25 Launcher isn\'t set as the Recents screen provider</string>
 
     <string name="quickstep_incompatible">Incompatible system integration</string>
     <string name="quickstep_incompatible_description">Your device is configured to have system gestures, known as Quickstep, provided by %1$s, but this version of %1$s isn\'t compatible with your Android version. To continue using your device, uninstall %1$s updates or disable %1$s as a system gesture provider.</string>
@@ -969,15 +969,15 @@
 
     -->
     <!-- Launcher strings used -->
-    <string name="all_apps_device_search_hint">Search web and more</string>
+    <string name="all_apps_device_search_hint">Search apps and more</string>
     <string name="all_apps_search_bar_hint">Search apps</string>
     <string name="all_apps_no_search_results">No apps found matching \"<xliff:g example="Android" id="query">%1$s</xliff:g>\"
     </string>
 
     <string name="all_apps_search_result_suggestions">From the web</string>
-    <string name="all_apps_search_result_contacts_from_device">Contacts from device</string>
+    <string name="all_apps_search_result_contacts_from_device">Contacts</string>
     <string name="all_apps_search_result_files">Files from device</string>
-    <string name="all_apps_search_result_settings_entry_from_device">Settings from device</string>
+    <string name="all_apps_search_result_settings_entry_from_device">Settings</string>
 
     <string name="all_apps_search_market_message">Search for more apps</string>
     <string name="all_apps_search_on_web_message">Search on <xliff:g example="Startpage" id="web_search_provider">%1$s</xliff:g>
@@ -1111,4 +1111,108 @@
     <string name="lawnchair_action_failed">Failed to trigger action</string>
 
     <string name="please_wait">Please wait…</string>
+
+    <!-- S25 Launcher -->
+    <string name="s25_widget_today">Today</string>
+    <string name="s25_widget_clock">Clock</string>
+    <string name="s25_widget_calendar">Calendar</string>
+    <string name="s25_widget_battery">Battery</string>
+    <!-- The next alarm. The parameter is its day and time. -->
+    <string name="s25_alarm">Alarm %1$s</string>
+    <string name="s25_lawnchair" translatable="false">Lawnchair</string>
+    <string name="s25_built_on">Built on Lawnchair, by</string>
+    <string name="s25_done">Done</string>
+    <string name="s25_edit_home">Edit home screen</string>
+    <string name="s25_choose_photo">Choose photo</string>
+    <string name="s25_wallpaper_for">Use as wallpaper</string>
+    <string name="s25_wallpaper_home">Home screen</string>
+    <string name="s25_wallpaper_both">Home and lock screen</string>
+    <string name="s25_wallpaper_failed">This picture could not be used</string>
+    <string name="s25_panel">Control panel</string>
+    <string name="s25_wifi">Wi-Fi</string>
+    <string name="s25_bluetooth">Bluetooth</string>
+    <string name="s25_brightness">Brightness</string>
+    <string name="s25_volume">Media volume</string>
+    <string name="s25_torch">Flashlight</string>
+    <string name="s25_vibrate">Vibrate</string>
+    <string name="s25_rotate">Auto rotate</string>
+    <string name="s25_dark">Dark mode</string>
+    <string name="s25_battery_saver">Power saving</string>
+    <string name="s25_timer">Timer</string>
+    <string name="s25_calculator">Calculator</string>
+    <string name="s25_camera">Camera</string>
+    <string name="s25_on">On</string>
+    <string name="s25_not_playing">Nothing playing</string>
+    <string name="s25_allow_media">Tap to show music</string>
+    <string name="s25_previous">Previous</string>
+    <string name="s25_play">Play or pause</string>
+    <string name="s25_next">Next</string>
+    <string name="s25_swipe_down_right">Swipe down on the right side</string>
+    <string name="s25_open_panel">Open control panel</string>
+    <string name="s25_suggestions">Suggestions</string>
+    <!-- What search finds in the phone's settings: the page, what One UI calls it, and other words for it. -->
+    <string-array name="s25_settings">
+        <item>WIFI|Wi-Fi|wlan internet network</item>
+        <item>BLUETOOTH|Bluetooth|headphones earbuds pair devices</item>
+        <item>WIRELESS|Connections|network internet mobile data hotspot tethering</item>
+        <item>AIRPLANE_MODE|Flight mode|airplane aeroplane</item>
+        <item>DATA_USAGE|Data usage|mobile data limit</item>
+        <item>NETWORK_OPERATOR|Mobile networks|sim 5g 4g lte carrier</item>
+        <item>DATA_ROAMING|Data roaming|mobile abroad</item>
+        <item>NFC|NFC and contactless payments|tap pay</item>
+        <item>VPN|VPN|private network</item>
+        <item>CAST|Smart View|cast screen mirror tv</item>
+        <item>SOUND|Sounds and vibration|volume ringtone mute vibrate</item>
+        <item>ZEN_MODE|Do not disturb|silent focus quiet</item>
+        <item>NOTIFICATION|Notifications|alerts badges</item>
+        <item>DISPLAY|Display|screen brightness refresh rate timeout font size</item>
+        <item>DARK_THEME|Dark mode|theme night light</item>
+        <item>NIGHT_DISPLAY|Eye comfort shield|blue light night</item>
+        <item>WALLPAPER|Wallpaper and style|background</item>
+        <item>LOCKSCREEN|Lock screen and AOD|always on display</item>
+        <item>BIOMETRIC_ENROLL|Fingerprints and face|biometrics unlock</item>
+        <item>SECURITY|Security and privacy|password pin</item>
+        <item>PRIVACY|Privacy|permissions</item>
+        <item>LOCATION_SOURCE|Location|gps</item>
+        <item>SYNC|Accounts and backup|google samsung sync</item>
+        <item>BATTERY_SAVER|Power saving|battery saver</item>
+        <item>BATTERY_USAGE|Battery|power usage charging</item>
+        <item>INTERNAL_STORAGE|Storage|space memory files</item>
+        <item>APPLICATION|Apps|applications uninstall</item>
+        <item>MANAGE_DEFAULT_APPS|Default apps|browser launcher phone</item>
+        <item>HOME|Default home app|launcher</item>
+        <item>ACCESSIBILITY|Accessibility|talkback magnifier hearing vision</item>
+        <item>LOCALE|Language|region</item>
+        <item>INPUT_METHOD|Keyboards|input typing</item>
+        <item>DATE|Date and time|clock timezone</item>
+        <item>APPLICATION_DEVELOPMENT|Developer options|usb debugging</item>
+        <item>DEVICE_INFO|About phone|model imei android version one ui</item>
+        <item>USAGE_ACCESS|Usage access|permission</item>
+        <item>HARD_KEYBOARD|Physical keyboard|bluetooth keyboard</item>
+        <item>PRINT|Printing|printer</item>
+    </string-array>
+    <string name="s25_categories">Categories</string>
+    <string name="s25_a_to_z">A–Z</string>
+    <string name="s25_recently_added">Recently added</string>
+    <string name="s25_social">Social</string>
+    <string name="s25_productivity">Productivity</string>
+    <string name="s25_entertainment">Entertainment</string>
+    <string name="s25_games">Games</string>
+    <string name="s25_creativity">Creativity</string>
+    <string name="s25_finance">Finance</string>
+    <string name="s25_shopping">Shopping and food</string>
+    <string name="s25_travel">Travel</string>
+    <string name="s25_health">Health</string>
+    <string name="s25_reading">News and reading</string>
+    <string name="s25_utilities">Utilities</string>
+    <string name="s25_other">Other</string>
+    <string name="s25_wallpaper_access">For clear glass, let S25 Launcher see your wallpaper. Android only allows this together with access to all files; it reads only the wallpaper, unless you turn on file search.</string>
+    <string name="s25_glass_screenshot">Your wallpaper moves or has layers, and Android hides those from apps. For clear glass, tap here and take a screenshot of the wallpaper.</string>
+    <string name="s25_glass_hint">When this text is gone, take a screenshot. You can delete it afterwards.</string>
+    <string name="s25_glass_done">The glass now matches your wallpaper</string>
+    <string name="s25_icons">Matching icons</string>
+    <string name="s25_icons_description">One shape and look for every app, in light and dark</string>
+    <string name="s25_load_layout">Load layout</string>
+    <string name="s25_load_layout_description">Replace Home with a layout from a file</string>
+    <string name="s25_layout_failed">This layout could not be loaded: %1$s</string>
 </resources>

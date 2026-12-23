@@ -10,7 +10,7 @@ import app.lawnchair.data.folder.FolderEntry
 import app.lawnchair.data.folder.model.FolderViewModel
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
-import app.lawnchair.util.categorizeAppsWithSystemAndGoogle
+import app.lawnchair.s25.S25LibraryItems
 import app.lawnchair.util.observeOnce
 import com.android.launcher3.InvariantDeviceProfile.OnIDPChangeListener
 import com.android.launcher3.allapps.AllAppsStore
@@ -44,6 +44,7 @@ class LawnchairAlphabeticalAppsList<T>(
     private val viewModel = FolderViewModel(context.applicationContext as Application)
     private val folderList = mutableListOf<FolderEntry>()
     private val filteredList = mutableListOf<AppInfo>()
+    private val library = S25LibraryItems(context, ::updateAdapterItems)
 
     init {
         context.deviceProfile.inv.addOnChangeListener(this)
@@ -57,7 +58,10 @@ class LawnchairAlphabeticalAppsList<T>(
             Log.w(TAG, "Failed to initialize hidden apps", t)
         }
         observeFolders()
+        prefs.drawerList.subscribeChanges(context, ::updateAdapterItems)
     }
+
+    override fun refreshLibrary() = library.refresh()
 
     override fun onDestroy(owner: LifecycleOwner) {
         context.deviceProfile.inv.removeOnChangeListener(this)
@@ -84,29 +88,20 @@ class LawnchairAlphabeticalAppsList<T>(
 
     override fun addAppsWithSections(appList: List<AppInfo?>?, startPosition: Int): Int {
         if (appList.isNullOrEmpty()) return startPosition
-        val drawerListDefault = prefs.drawerList.get()
         filteredList.clear()
         var position = startPosition
 
         // Show app drawer folders only on main profile, to prevent state complexity
         if (isWorkOrPrivateSpace(appList)) return super.addAppsWithSections(appList, position)
 
-        if (!drawerListDefault) {
-            val validApps = appList.mapNotNull { it }
-            val finalCategorizedApps = categorizeAppsWithSystemAndGoogle(validApps, context)
+        mAdapterItems.add(S25LibraryItems.SwitchItem())
+        position++
 
-            finalCategorizedApps.forEach { (category, apps) ->
-                if (apps.size == 1) {
-                    mAdapterItems.add(AdapterItem.asApp(apps.first()))
-                } else {
-                    val folderInfo = FolderInfo().apply {
-                        title = category
-                        apps.forEach { add(it) }
-                    }
-                    mAdapterItems.add(AdapterItem.asFolder(folderInfo))
-                }
-                position++
-            }
+        if (!prefs.drawerList.get()) {
+            val validApps = appList.mapNotNull { it }
+            val cards = library.of(validApps)
+            mAdapterItems.addAll(cards)
+            position += cards.size
         } else {
             folderList.forEach { folderEntry ->
                 val resolvedApps = folderEntry.itemComponentKeys.mapNotNull { keyString ->
@@ -134,6 +129,12 @@ class LawnchairAlphabeticalAppsList<T>(
         }
 
         return position
+    }
+
+    override fun isLibrary() = !prefs.drawerList.get() && !hasSearchResults()
+
+    override fun choose(which: Int) {
+        prefs.drawerList.set(which == 1)
     }
 
     override fun onIdpChanged(modelPropertiesChanged: Boolean) {

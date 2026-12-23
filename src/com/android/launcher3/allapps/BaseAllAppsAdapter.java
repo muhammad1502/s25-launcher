@@ -48,6 +48,10 @@ import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.FolderInfo;
 import com.android.launcher3.views.ActivityContext;
 
+import app.lawnchair.s25.S25LibraryCard;
+import app.lawnchair.s25.S25LibraryItems;
+import app.lawnchair.s25.S25Switch;
+
 /**
  * Adapter for all the apps.
  *
@@ -268,6 +272,10 @@ public abstract class BaseAllAppsAdapter<T extends Context & ActivityContext> ex
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         mActivityContext.getDeviceProfile().getAllAppsProfile().getCellHeightPx()));
                 return new ViewHolder(fl);
+            case S25LibraryItems.VIEW_TYPE:
+                return new ViewHolder(new S25Switch(mActivityContext));
+            case S25LibraryItems.CARD_TYPE:
+                return new ViewHolder(new S25LibraryCard(mActivityContext));
             default:
                 if (mAdapterProvider.isViewSupported(viewType)) {
                     return mAdapterProvider.onCreateViewHolder(mLayoutInflater, parent, viewType);
@@ -362,6 +370,13 @@ public abstract class BaseAllAppsAdapter<T extends Context & ActivityContext> ex
                         R.layout.all_apps_folder_icon, mActivityContext, container, folderInfo);
                 folderIcon.setOnLongClickListener(mOnIconLongClickListener);
                 container.addView(folderIcon);
+                break;
+            case S25LibraryItems.VIEW_TYPE:
+                ((S25Switch) holder.itemView).show(mApps.isLibrary() ? 0 : 1, mApps::choose);
+                break;
+            case S25LibraryItems.CARD_TYPE:
+                ((S25LibraryCard) holder.itemView).show(((S25LibraryItems.CardItem)
+                        mApps.getAdapterItems().get(position)).getGroup(), mOnIconLongClickListener);
                 break;
             default:
                 if (mAdapterProvider.isViewSupported(holder.getItemViewType())) {

@@ -36,6 +36,8 @@ import android.view.ViewGroup;
 
 import androidx.annotation.Nullable;
 
+import app.lawnchair.s25.S25Edit;
+
 import com.android.launcher3.CellLayout.ContainerType;
 import com.android.launcher3.celllayout.CellLayoutLayoutParams;
 import com.android.launcher3.folder.FolderIcon;
@@ -90,7 +92,8 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         boolean mAllowWidgetOverlap = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getAllowWidgetOverlap());
         setClipChildren(!mAllowWidgetOverlap);
         setClipToPadding(!mAllowWidgetOverlap);
-        setClipToOutline(!mAllowWidgetOverlap);
+        // A folder draws its own edge; clipping here too would cut the remove badges of the top row.
+        setClipToOutline(!mAllowWidgetOverlap && mContainerType != FOLDER);
     }
 
     public void setCellDimensions(int cellWidth, int cellHeight, int countX, int countY,
@@ -295,7 +298,16 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             // Dont let children handle touch, if we are not visible.
             return true;
         }
-        return super.onInterceptTouchEvent(ev);
+        S25Edit edit = S25Edit.of(getContext());
+        return (edit != null && edit.getOn()) || super.onInterceptTouchEvent(ev);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent ev) {
+        S25Edit edit = S25Edit.of(getContext());
+        if (edit == null || !edit.getOn()) return super.onTouchEvent(ev);
+        edit.onTouch(this, ev);
+        return true;
     }
 
     @Override

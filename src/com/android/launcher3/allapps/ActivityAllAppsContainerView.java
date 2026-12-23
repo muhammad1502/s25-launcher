@@ -580,6 +580,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
             mHeader.reset(animate);
         }
         updateBackgroundVisibility(mActivityContext.getDeviceProfile());
+        mAH.get(MAIN).mAppsList.refreshLibrary();
         // Reset the base recycler view after transitioning home.
         updateHeaderScroll(0);
         if (exitSearch) {
@@ -962,6 +963,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 opacity = pref.getDrawerOpacity().get();
             }
             opacity = MathUtils.clamp(opacity, 0f, 1f);
+            if (!showHeaderBackground) return Color.TRANSPARENT;
             return ColorUtils.setAlphaComponent(
                     ColorUtils.blendARGB(getBackgroundColor(), mHeaderProtectionColor, blendRatio),
                     Math.round(opacity * 255));

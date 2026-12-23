@@ -28,6 +28,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.lawnchair.LawnchairApp
+import app.lawnchair.s25.loadLayout
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import app.lawnchair.data.iconoverride.IconOverrideRepository
 import app.lawnchair.nexuslauncher.OverlayCallbackImpl
 import app.lawnchair.preferences.getAdapter
@@ -128,6 +131,22 @@ fun HomeScreenPreferences(
             }
         }
         PreferenceGroup(heading = stringResource(id = R.string.home_screen_actions)) {
+            val layoutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
+                if (file != null) {
+                    scope.launch {
+                        try {
+                            loadLayout(context, file)
+                        } catch (e: Exception) {
+                            Toast.makeText(context, context.getString(R.string.s25_layout_failed, e.localizedMessage), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            ClickablePreference(
+                label = stringResource(id = R.string.s25_load_layout),
+                subtitle = stringResource(id = R.string.s25_load_layout_description),
+                onClick = { layoutPicker.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+            )
             ClickablePreference(
                 label = stringResource(id = R.string.remove_all_views_from_home_screen),
                 confirmationText = stringResource(id = R.string.remove_all_views_from_home_screen_desc),

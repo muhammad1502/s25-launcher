@@ -171,7 +171,8 @@ public class PageIndicatorDots extends View implements Insettable, PageIndicator
 
         mPaginationPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         mPaginationPaint.setStyle(Style.FILL);
-        mPaginationPaint.setColor(ColorTokens.pageIndicatorDotColor.resolveColor(context));
+        mPaginationPaint.setColor((getId() == R.id.page_indicator
+                ? ColorTokens.pageIndicatorDotColor : ColorTokens.FolderPaginationColor).resolveColor(context));
         mDotRadius = getResources().getDimension(R.dimen.page_indicator_dot_size) / 2;
         mGapWidth = getResources().getDimension(R.dimen.page_indicator_gap_width);
         mCircleGap = (enableLauncherVisualRefresh())

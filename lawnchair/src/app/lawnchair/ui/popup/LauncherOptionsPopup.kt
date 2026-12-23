@@ -1,5 +1,7 @@
 package app.lawnchair.ui.popup
 
+import android.content.Intent
+import app.lawnchair.s25.S25WallpaperActivity
 import android.view.View
 import android.widget.Toast
 import androidx.annotation.DrawableRes
@@ -17,9 +19,10 @@ import kotlinx.coroutines.flow.first
 
 object LauncherOptionsPopup {
     val DEFAULT_ORDER = listOf(
-        LauncherOptionPopupItem("carousel", true),
+        LauncherOptionPopupItem("edit_mode", true),
+        LauncherOptionPopupItem("photo", true),
+        LauncherOptionPopupItem("carousel", false),
         LauncherOptionPopupItem("lock", false),
-        LauncherOptionPopupItem("edit_mode", false),
         LauncherOptionPopupItem("wallpaper", true),
         LauncherOptionPopupItem("widgets", true),
         LauncherOptionPopupItem("all_apps", true),
@@ -89,7 +92,7 @@ object LauncherOptionsPopup {
             ),
             "edit_mode" to OptionItem(
                 launcher,
-                R.string.edit_home_screen,
+                R.string.s25_edit_home,
                 R.drawable.enter_home_gardening_icon,
                 LauncherEvent.LAUNCHER_SETTINGS_BUTTON_TAP_OR_LONGPRESS,
                 onStartEditMode,
@@ -101,6 +104,12 @@ object LauncherOptionsPopup {
                 LauncherEvent.LAUNCHER_ALL_APPS_TAP_OR_LONGPRESS,
                 onStartAllApps,
             ),
+            "photo" to OptionItem(
+                launcher,
+                R.string.s25_choose_photo,
+                R.drawable.glyph_photo_library,
+                LauncherEvent.IGNORE,
+            ) { launcher.startActivitySafely(it, Intent(launcher, S25WallpaperActivity::class.java), null) != null },
             "wallpaper" to OptionItem(
                 launcher,
                 wallpaperResString,
@@ -173,6 +182,11 @@ object LauncherOptionsPopup {
                 isCarousel = true,
             )
 
+            "photo" -> LauncherOptionMetadata(
+                label = R.string.s25_choose_photo,
+                icon = R.drawable.glyph_photo_library,
+            )
+
             "lock" -> LauncherOptionMetadata(
                 label = R.string.home_screen_lock,
                 icon = R.drawable.ic_lock,
@@ -184,7 +198,7 @@ object LauncherOptionsPopup {
             )
 
             "edit_mode" -> LauncherOptionMetadata(
-                label = R.string.edit_home_screen,
+                label = R.string.s25_edit_home,
                 icon = R.drawable.enter_home_gardening_icon,
             )
 
@@ -224,7 +238,6 @@ object LauncherOptionsPopup {
 
         if (!prefs2.legacyPopupOptionsMigrated.get().first()) {
             val lockHomeScreenButtonOnPopUp = prefs2.lockHomeScreenButtonOnPopUp.get().first()
-            val editHomeScreenButtonOnPopUp = prefs2.editHomeScreenButtonOnPopUp.get().first()
             val showSystemSettingsEntryOnPopUp = prefs2.showSystemSettingsEntryOnPopUp.get().first()
 
             val optionOrder = prefs2.launcherPopupOrder
@@ -233,7 +246,6 @@ object LauncherOptionsPopup {
             options.forEach { item ->
                 when (item.identifier) {
                     "lock" -> item.isEnabled = lockHomeScreenButtonOnPopUp
-                    "edit_mode" -> item.isEnabled = editHomeScreenButtonOnPopUp
                     "sys_settings" -> item.isEnabled = showSystemSettingsEntryOnPopUp
                 }
             }

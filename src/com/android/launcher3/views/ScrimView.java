@@ -32,6 +32,7 @@ import androidx.annotation.Px;
 import androidx.core.graphics.ColorUtils;
 
 import com.android.launcher3.Insettable;
+import app.lawnchair.s25.S25Sheet;
 import com.android.launcher3.util.SystemUiController;
 
 import java.util.ArrayList;
@@ -49,10 +50,18 @@ public class ScrimView extends View implements Insettable {
     private boolean mIsVisible = true;
     private boolean mLastDispatchedOpaqueness;
     private float mHeaderScale = 1f;
+    private final S25Sheet mSheet = new S25Sheet(getContext());
 
     public ScrimView(Context context, AttributeSet attrs) {
         super(context, attrs);
         setFocusable(false);
+        // Animations read the color back from here, also while the sheet is drawn in its place.
+        setBackground(new ColorDrawable(Color.TRANSPARENT) {
+            @Override
+            public void draw(Canvas canvas) {
+                if (!mSheet.covers(getColor())) super.draw(canvas);
+            }
+        });
     }
 
     @Override
@@ -90,12 +99,14 @@ public class ScrimView extends View implements Insettable {
     }
 
     public boolean isFullyOpaque() {
-        return mIsVisible && getAlpha() == 1 && Color.alpha(mBackgroundColor) == 255;
+        return mIsVisible && getAlpha() == 1 && Color.alpha(mBackgroundColor) == 255
+                && !(mSheet.covers(mBackgroundColor) && mSheet.isSeeThrough());
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        mSheet.draw(canvas, this, mBackgroundColor);
         if (mDrawingController != null) {
             mDrawingController.drawOnScrimWithScale(canvas, mHeaderScale);
         }
@@ -150,13 +161,7 @@ public class ScrimView extends View implements Insettable {
     }
 
     protected boolean isScrimDark() {
-        if (!(getBackground() instanceof ColorDrawable)) {
-            throw new IllegalStateException(
-                    "ScrimView must have a ColorDrawable background, this one has: "
-                            + getBackground());
-        }
-        return ColorUtils.calculateLuminance(
-                ((ColorDrawable) getBackground()).getColor()) < 0.5f;
+        return ColorUtils.calculateLuminance(mBackgroundColor) < 0.5f;
     }
 
     /**

@@ -18,16 +18,21 @@ package app.lawnchair
 
 import android.animation.AnimatorSet
 import android.app.ActivityOptions
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.os.PowerManager
 import android.util.Pair
 import android.view.Display
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.window.SplashScreen
+import androidx.core.graphics.applyCanvas
+import androidx.core.graphics.createBitmap
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
@@ -49,6 +54,7 @@ import app.lawnchair.theme.ThemeProvider
 import app.lawnchair.ui.popup.LauncherOptionsPopup
 import app.lawnchair.ui.popup.LawnchairShortcut
 import app.lawnchair.util.getThemedIconPacksInstalled
+import app.lawnchair.util.checkSamsungStock
 import app.lawnchair.util.unsafeLazy
 import app.lawnchair.views.LawnchairFloatingSurfaceView
 import com.android.launcher3.AbstractFloatingView
@@ -69,6 +75,9 @@ import com.android.launcher3.popup.SystemShortcut
 import com.android.launcher3.shortcuts.DeepShortcutView
 import com.android.launcher3.statemanager.StateManager
 import com.android.launcher3.statemanager.StateManager.StateHandler
+import app.lawnchair.s25.S25Backdrop
+import app.lawnchair.s25.S25Edit
+import app.lawnchair.s25.S25Launch
 import com.android.launcher3.uioverrides.QuickstepLauncher
 import com.android.launcher3.uioverrides.states.AllAppsState
 import com.android.launcher3.uioverrides.states.BackgroundAppState
@@ -97,6 +106,7 @@ import kotlinx.coroutines.launch
 
 class LawnchairLauncher : QuickstepLauncher() {
     private val defaultOverlay by unsafeLazy { OverlayCallbackImpl(this) }
+    val home by unsafeLazy { S25Launch(this) }
     private val prefs by unsafeLazy { PreferenceManager.getInstance(this) }
     private val preferenceManager2 by unsafeLazy { PreferenceManager2.getInstance(this) }
     private val insetsController: WindowInsetsControllerCompat by lazy {
@@ -246,6 +256,7 @@ class LawnchairLauncher : QuickstepLauncher() {
         }
 
         colorScheme = themeProvider.colorScheme
+        edit = S25Edit(this)
 
         showQuickstepWarningIfNecessary()
 
@@ -255,6 +266,7 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     override fun onNewIntent(intent: Intent?) {
+        home.called()
         if (intent != null && intent.action == LawnchairShortcutActivity.START_ACTION) {
             val handlerString = intent.getStringExtra(LawnchairShortcutActivity.EXTRA_HANDLER)
             val config = handlerString?.let { GestureHandlerConfig.fromString(it) }
@@ -281,11 +293,22 @@ class LawnchairLauncher : QuickstepLauncher() {
         }
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) home.touched()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        edit?.stop()
+        home.away(isCovered = getSystemService(PowerManager::class.java).isInteractive && !getSystemService(KeyguardManager::class.java).isKeyguardLocked)
+    }
+
     override fun getSupportedShortcuts(container: Int): Stream<SystemShortcut.Factory<*>> = Stream.concat(
         super.getSupportedShortcuts(container),
         Stream.concat(
             Stream.of(LawnchairShortcut.UNINSTALL, LawnchairShortcut.CUSTOMIZE, LawnchairShortcut.OPEN_IN_STORE),
-            Stream.of(LawnchairShortcut.PAUSE_APPS),
+            Stream.of(LawnchairShortcut.PAUSE_APPS, LawnchairShortcut.EDIT_HOME),
         ),
     )
 
@@ -298,6 +321,10 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     override fun onStateBack() {
+        if (edit?.on == true) {
+            edit?.stop()
+            return
+        }
         val searchInput = mAppsView?.searchUiManager?.editText
         val isSearching = mAppsView?.isSearching == true || searchInput?.hasFocus() == true
         if (isSearching) {
@@ -313,7 +340,14 @@ class LawnchairLauncher : QuickstepLauncher() {
         return arrayOf<TouchController>(verticalSwipeController) + super.createTouchControllers()
     }
 
+    var edit: S25Edit? = null
+        private set
+
     override fun handleHomeTap() {
+        if (edit?.on == true) {
+            edit?.stop()
+            return
+        }
         gestureController.onHomePressed()
     }
 
@@ -334,7 +368,9 @@ class LawnchairLauncher : QuickstepLauncher() {
     override fun handleGestureContract(intent: Intent) {
         if (!LawnchairApp.isRecentsEnabled && prefs.enableGnc.get()) {
             val gnc = GestureNavContract.fromIntent(intent)
-            if (gnc != null) {
+            if (gnc != null && checkSamsungStock()) {
+                home.land(getFirstHomeElementForAppClose(null, gnc.componentName.packageName, gnc.user), isSwipe = true)
+            } else if (gnc != null) {
                 AbstractFloatingView.closeOpenViews(
                     this,
                     false,
@@ -428,6 +464,16 @@ class LawnchairLauncher : QuickstepLauncher() {
         return ActivityOptionsWrapper(options, callbacks)
     }
 
+    override fun startActivitySafely(v: View?, intent: Intent, item: ItemInfo?): RunnableList? {
+        fun start() = super.startActivitySafely(v, intent, item)
+        if (!hasBeenResumed()) return start()
+        if (home.flies(v)) {
+            home.leave(v) { start() != null }
+            return null
+        }
+        return start().also { if (it != null) home.leave(v) }
+    }
+
     override fun getActivityLaunchOptions(v: View?, item: ItemInfo?): ActivityOptionsWrapper {
         return runCatching {
             super.getActivityLaunchOptions(v, item)
@@ -453,13 +499,13 @@ class LawnchairLauncher : QuickstepLauncher() {
             }
         }
         val options = Utilities.allowBGLaunch(
-            ActivityOptions.makeClipRevealAnimation(
-                v,
-                left,
-                top,
-                width,
-                height,
-            ),
+            // The app grows out of its icon. Android's clip reveal fades it in all over the screen instead.
+            // One UI never gets to see this; there Home draws it, and should Android change its mind, one of them is enough.
+            if (checkSamsungStock()) ActivityOptions.makeBasic() else runCatching {
+                // Hidden, but the only one that also turns the icon into the app.
+                val icon = createBitmap(width, height).applyCanvas { (v as BubbleTextView).icon.draw(this) }
+                ActivityOptions.makeThumbnailScaleUpAnimation(v, icon, left, top)
+            }.getOrElse { ActivityOptions.makeScaleUpAnimation(v, left, top, width, height) },
         )
         if (Utilities.ATLEAST_T) {
             options.splashScreenStyle = SplashScreen.SPLASH_SCREEN_STYLE_ICON
@@ -470,7 +516,10 @@ class LawnchairLauncher : QuickstepLauncher() {
     }
 
     override fun onResume() {
+        home.returned { app -> app.targetPackage?.let { getFirstHomeElementForAppClose(null, it, app.user) } }
+        home.back() // first, because resuming may start an app that was waiting for it
         super.onResume()
+        S25Backdrop.refresh(this)
         restartIfPending()
         refreshPredictionContainersFromModel()
 

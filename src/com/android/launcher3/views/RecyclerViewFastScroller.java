@@ -58,7 +58,9 @@ import com.android.launcher3.util.Themes;
 import java.util.Collections;
 import java.util.List;
 
+import app.lawnchair.s25.S25Index;
 import app.lawnchair.theme.color.tokens.ColorTokens;
+import com.android.launcher3.allapps.AllAppsRecyclerView;
 
 /**
  * The track and scrollbar that shows when you scroll the list.
@@ -181,7 +183,7 @@ public class RecyclerViewFastScroller extends View {
         mTrackPaint.setColor(ColorTokens.TextColorPrimary.resolveColor(getContext()));
         mTrackPaint.setAlpha(MAX_TRACK_ALPHA);
 
-        mThumbColor = Themes.getColorAccent(context);
+        mThumbColor = ColorTokens.ScrollThumb.resolveColor(context);
         mThumbLetterScrollerColor = context.getColor(R.color.materialColorSurfaceBright);
         mThumbPaint = new Paint();
         mThumbPaint.setAntiAlias(true);
@@ -277,6 +279,9 @@ public class RecyclerViewFastScroller extends View {
     public boolean handleTouchEvent(MotionEvent ev, Point offset) {
         int x = (int) ev.getX() - offset.x;
         int y = (int) ev.getY() - offset.y;
+        if (isIndex()) {
+            return handleIndexTouch(ev, x, y);
+        }
 
         switch (ev.getAction()) {
             case MotionEvent.ACTION_DOWN:
@@ -339,6 +344,47 @@ public class RecyclerViewFastScroller extends View {
         return mIsDragging;
     }
 
+    // The apps from A to Z have their letters along the edge, to touch or slide over.
+
+    private boolean isIndex() {
+        return mFastScrollerLocation == ALL_APPS_SCROLLER;
+    }
+
+    private S25Index mIndex;
+
+    private S25Index index() {
+        if (mIndex == null) mIndex = new S25Index(getContext());
+        mIndex.setSections(((AllAppsRecyclerView) mRv).getApps(), mRv.getScrollbarTrackHeight());
+        return mIndex;
+    }
+
+    private boolean handleIndexTouch(MotionEvent ev, int x, int y) {
+        switch (ev.getAction()) {
+            case MotionEvent.ACTION_DOWN:
+                if (!index().isHit(x - getWidth() / 2f, y)) break;
+                mRv.stopScroll();
+                mActivityContext.hideKeyboard();
+                mIsDragging = true;
+                mPopupSectionName = null;
+                // fall through
+            case MotionEvent.ACTION_MOVE:
+                if (!mIsDragging) break;
+                CharSequence letter = mRv.scrollToPositionAtProgress(mIndex.progressAt(y));
+                if (!letter.equals(mPopupSectionName)) {
+                    mPopupSectionName = letter;
+                    mPopupView.setText(letter);
+                }
+                updatePopupY((int) mIndex.middleOf(y) - mPopupView.getHeight() / 2);
+                animatePopupVisibility(true);
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                endFastScrolling();
+                break;
+        }
+        return mIsDragging;
+    }
+
     private void calcTouchOffsetAndPrepToFastScroll(int downY, int lastY) {
         mIsDragging = true;
         if (mCanThumbDetach) {
@@ -394,6 +440,13 @@ public class RecyclerViewFastScroller extends View {
 
     @Override
     public void onDraw(Canvas canvas) {
+        if (isIndex() && mRv != null) {
+            canvas.save();
+            canvas.translate(getWidth() / 2f, mRv.getScrollBarTop());
+            index().draw(canvas);
+            canvas.restore();
+            return;
+        }
         if (mThumbOffsetY < 0 || mRv == null) {
             return;
         }
@@ -528,7 +581,7 @@ public class RecyclerViewFastScroller extends View {
     }
 
     public boolean isHitInParent(float x, float y, Point outOffset) {
-        if (mThumbOffsetY < 0) {
+        if (mThumbOffsetY < 0 && !isIndex()) {
             return false;
         }
         getHitRect(sTempRect);

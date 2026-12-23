@@ -1,3 +1,30 @@
+# S25 Launcher 0.4.4, built on Lawnchair
+
+A home screen for the Galaxy S25 Ultra with an iOS-inspired look, built on [Lawnchair](https://github.com/LawnchairLauncher/lawnchair)
+(commit `bb26b71`). This branch is a snapshot without Lawnchair's history and GitHub workflows. The older, self-written version is on `main`.
+
+What it adds: one glass for the dock, folders, menus and widgets, bent and blurred from the wallpaper; light and dark themes
+with matching icons; an app library with categories and an A-Z list; swipe-down search; a control panel; an edit mode; one
+corner shape everywhere; spring animations. The code is mostly in `lawnchair/src/app/lawnchair/s25/`.
+
+Build: `git submodule update --init`, then `./gradlew assembleLawnWithQuickstepGithubRelease`.
+
+## Limits on One UI
+
+These come from One UI itself, read from its code and logs on One UI 9:
+
+- After a swipe up, One UI Home draws the closing app, not the launcher. For any other launcher it always shrinks the window
+  to a 150 px square, centred, at 80 % of the screen height (`UtilsKt.getNoTargetEndRect`), and only logs the icon position the
+  launcher sends back. So the app cannot land on its icon. Here, a card under the window takes over as it fades and flies to the icon.
+- With the Back gesture, One UI hides the app within 10 ms, so there is no app left to animate.
+- One UI ignores custom opening animations of other launchers without a system permission.
+
+Known flaw: on a swipe up, the card runs about 25 ms ahead of the window, so the icon appears slightly below it.
+
+The rest of this file is Lawnchair's own README.
+
+---
+
 # Lawnchair 16
 
 [![Build debug APK](https://github.com/LawnchairLauncher/lawnchair/actions/workflows/ci.yml/badge.svg)](https://github.com/LawnchairLauncher/lawnchair/actions/workflows/ci.yml)

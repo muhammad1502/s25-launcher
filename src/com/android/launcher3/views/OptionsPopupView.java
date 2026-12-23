@@ -153,13 +153,7 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
     @Override
     public void assignMarginsAndBackgrounds(ViewGroup viewGroup) {
         assignMarginsAndBackgrounds(viewGroup, mColors[0]);
-        // last shortcut doesn't need bottom margin
-        final int count = viewGroup.getChildCount() - 1;
-        for (int i = 0; i < count; i++) {
-            // These are shortcuts and not shortcut containers, but they still need bottom margin
-            MarginLayoutParams mlp = (MarginLayoutParams) viewGroup.getChildAt(i).getLayoutParams();
-            mlp.bottomMargin = mChildContainerMargin;
-        }
+        assignGlass();
     }
 
     public static <T extends Context & ActivityContext> OptionsPopupView<T> show(
@@ -228,8 +222,8 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
     }
 
     private static boolean enterHomeGardening(View view) {
-        Launcher launcher = Launcher.getLauncher(view.getContext());
-        launcher.getStateManager().goToState(EDIT_MODE);
+        app.lawnchair.s25.S25Edit edit = app.lawnchair.s25.S25Edit.of(view.getContext());
+        if (edit != null) edit.start();
         return true;
     }
 

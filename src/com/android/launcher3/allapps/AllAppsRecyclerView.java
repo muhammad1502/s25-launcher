@@ -95,6 +95,8 @@ public class AllAppsRecyclerView extends FastScrollRecyclerView {
         super(context, attrs, defStyleAttr);
         mNumAppsPerRow = LauncherAppState.getIDP(context).numColumns;
         mFastScrollHelper = new AllAppsFastScrollHelper(this);
+        // It tints the whole list as soon as a key is pressed. The app in focus has its own frame.
+        setDefaultFocusHighlightEnabled(false);
     }
 
     /**
@@ -144,6 +146,13 @@ public class AllAppsRecyclerView extends FastScrollRecyclerView {
                     + System.currentTimeMillis());
         }
         super.onDraw(c);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        // LC: the letters along the edge follow the list, which may have changed without scrolling.
+        if (mScrollbar != null) mScrollbar.invalidate();
     }
 
     @Override

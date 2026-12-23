@@ -9,6 +9,7 @@ import app.lawnchair.preferences2.firstCached
 import app.lawnchair.search.algorithms.data.SettingInfo
 import app.lawnchair.search.algorithms.engine.SearchProvider
 import app.lawnchair.search.algorithms.engine.SearchResult
+import com.android.launcher3.R
 import java.lang.reflect.Modifier
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -34,13 +35,35 @@ object SettingsSearchProvider : SearchProvider {
         }
 
         val maxResults = prefs2.maxSettingsEntryResultCount.firstCached()
-        val settingsInfoList = findSettingsByNameAndAction(query, maxResults)
+        val known = findKnownSettings(context, query)
+        val settingsInfoList = known.take(maxResults).ifEmpty {
+            // Android's own names for every page, which are not made to be read; a few letters fit too many of them.
+            if (query.trim().length > 3) findSettingsByNameAndAction(query, maxResults) else emptyList()
+        }
 
         val searchResults = settingsInfoList.map { settingInfo ->
             SearchResult.Setting(data = settingInfo)
         }
         emit(searchResults)
     }
+}
+
+/** By the name One UI gives them, or another word for them. Those whose name starts with what is typed come first. */
+private fun findKnownSettings(context: Context, query: String): List<SettingInfo> {
+    val typed = query.trim().lowercase().replace("-", "")
+    return context.resources.getStringArray(R.array.s25_settings).mapNotNull { line ->
+        val (action, name, words) = line.split('|')
+        val rank = when {
+            name.lowercase().replace("-", "").startsWith(typed) -> 0
+            " $name".lowercase().replace("-", "").contains(" $typed") -> 1
+            // Two letters begin too many of the other words.
+            typed.length > 2 && " $words".lowercase().replace("-", "").contains(" $typed") -> 2
+            else -> return@mapNotNull null
+        }
+        val page = runCatching { Settings::class.java.getField("ACTION_${action}_SETTINGS") }.recoverCatching { Settings::class.java.getField("ACTION_$action") }.getOrNull()
+        val full = page?.get(null) as? String ?: "android.settings.${action}_SETTINGS"
+        rank to SettingInfo(full, name, full)
+    }.sortedBy { it.first }.map { it.second }
 }
 
 private suspend fun findSettingsByNameAndAction(query: String, max: Int): List<SettingInfo> = try {

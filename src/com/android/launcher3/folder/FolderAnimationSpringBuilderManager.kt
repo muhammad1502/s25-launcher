@@ -28,6 +28,7 @@ import com.android.launcher3.apppairs.AppPairIcon
 import com.android.launcher3.folder.ClipRevealData.Factory.getClipRevealData
 import com.android.launcher3.folder.FolderAnimationData.Factory.getAnimationData
 import com.android.launcher3.folder.FolderGridOrganizer.createFolderGridOrganizer
+import com.android.launcher3.folder.FolderSpringAnimatorSet.Factory.viewsBehindFolder
 import com.android.launcher3.folder.IconAnimationData.Factory.getIconAnimationDataList
 import com.android.launcher3.graphics.ShapeDelegate
 
@@ -79,6 +80,7 @@ class FolderAnimationSpringBuilderManager(
         @JvmStatic
         fun resetScrimAndZoom(launcherDelegate: LauncherDelegate) {
             val launcher = launcherDelegate.launcher ?: return
+            launcher.viewsBehindFolder.forEach { it.transitionAlpha = 1f }
             val scrim = launcher.scrimView
             launcherDelegate.launcher?.depthController?.folderZoom?.value = 0f
             if (!launcher.isInState(LauncherState.ALL_APPS)) {

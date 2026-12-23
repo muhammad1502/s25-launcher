@@ -95,6 +95,7 @@ import app.lawnchair.LawnchairAppKt;
 import app.lawnchair.hotseat.HotseatMode;
 import app.lawnchair.preferences.PreferenceManager;
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.s25.S25Style;
 import app.lawnchair.theme.color.ColorOption;
 
 @SuppressLint("NewApi")
@@ -928,6 +929,13 @@ public class DeviceProfile {
                     + getHotseatProfile().getQsbVisualHeight()
                     + hotseatBarBottomSpacePx
                     + extraRowsHeight;
+        } else if (!isQsbEnable) {
+            // The dock is a sheet of glass around the icons that floats above the gesture bar.
+            int edge = pxFromDp(S25Style.EDGE, mMetrics);
+            int label = isLabelInDock ? iconTextHeight : 0;
+            hotseatBarBottomSpacePx = Math.round((Math.max(mInsets.bottom, edge) + edge)
+                    * PreferenceCacheExtensionsKt.firstCached(preferenceManager2.getHotseatBottomFactor())) + label;
+            hotseatBarSizePx = hotseatIconSizePx + hotseatBarBottomSpacePx + 2 * edge + extraRowsHeight;
         } else {
             hotseatBarSizePx = hotseatIconSizePx
                     + hotseatQsbSpace

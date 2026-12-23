@@ -174,7 +174,7 @@ fun PreviewLayout(
                         .fillMaxWidth(0.8f)
                         .background(
                             MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(16.dp),
+                            RoundedCornerShape(24.dp),
                         ),
                 )
             }

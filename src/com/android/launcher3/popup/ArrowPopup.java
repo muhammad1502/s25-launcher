@@ -56,6 +56,8 @@ import com.android.launcher3.util.Themes;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.views.BaseDragLayer;
 
+import app.lawnchair.s25.S25Glass;
+import app.lawnchair.s25.S25GlassTracker;
 import app.lawnchair.theme.color.tokens.ColorTokens;
 import app.lawnchair.theme.drawable.DrawableTokens;
 
@@ -221,6 +223,39 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
      */
     public void assignMarginsAndBackgrounds(ViewGroup viewGroup) {
         assignMarginsAndBackgrounds(viewGroup, Color.TRANSPARENT);
+        if (viewGroup == this) assignGlass();
+    }
+
+    /** One sheet of glass behind each group of rows, instead of a colored card behind every row. */
+    protected void assignGlass() {
+        boolean grouped = false;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child.getVisibility() == VISIBLE && child instanceof ViewGroup group && isShortcutContainer(child)) {
+                clearRows(group);
+                setGlass(child);
+                grouped = true;
+            }
+        }
+        boolean loose = false;
+        for (int i = 0; i < getChildCount(); i++) loose |= isShortcutOrWrapper(getChildAt(i));
+        if (loose && !grouped) {
+            clearRows(this);
+            setGlass(this);
+        }
+    }
+
+    private void clearRows(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            if (isShortcutOrWrapper(group.getChildAt(i))) group.getChildAt(i).setBackground(null);
+        }
+    }
+
+    private void setGlass(View view) {
+        if (view.getBackground() instanceof S25Glass) return;
+        view.setBackground(new S25Glass(getContext(), /* text= */ true));
+        view.setClipToOutline(true);
+        new S25GlassTracker(view, view::invalidate);
     }
 
     /**
@@ -387,7 +422,7 @@ public abstract class ArrowPopup<T extends Context & ActivityContext>
      * Returns whether or not we should add the arrow.
      */
     protected boolean shouldAddArrow() {
-        return true;
+        return false; // one piece of glass has no arrow
     }
 
     /**

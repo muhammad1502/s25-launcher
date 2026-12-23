@@ -39,6 +39,8 @@ import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.util.IntSparseArrayMap;
 import com.android.launcher3.util.Preconditions;
 
+import app.lawnchair.s25.S25Library;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -63,6 +65,7 @@ public class FolderNameProvider {
     public static final int SUGGEST_MAX = 4;
     protected IntSparseArrayMap<CollectionInfo> mCollectionInfos;
     protected List<AppInfo> mAppInfos;
+    private S25Library mLibrary;
 
     /**
      * FolderNameProvider should be constructed on a background thread always.
@@ -80,6 +83,12 @@ public class FolderNameProvider {
         mCollectionInfos = folderInfos;
     }
 
+    /** Kept, because it reads the lists of known apps the first time. */
+    private S25Library library(Context context) {
+        if (mLibrary == null) mLibrary = new S25Library(context);
+        return mLibrary;
+    }
+
     /**
      * Generate and rank the suggested Folder names.
      */
@@ -90,6 +99,11 @@ public class FolderNameProvider {
         Preconditions.assertWorkerThread();
         if (DEBUG) {
             Log.d(TAG, "getSuggestedFolderName:" + nameInfos.toString());
+        }
+
+        String group = library(context).nameFor(workspaceItemInfos);
+        if (group != null) {
+            setAsFirstSuggestion(nameInfos, group);
         }
 
         // If all the icons are from work profile,

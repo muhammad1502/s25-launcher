@@ -1983,9 +1983,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             mDragSourceInternal = (ShortcutAndWidgetContainer) child.getParent();
         }
 
+        final boolean editing = app.lawnchair.s25.S25Edit.isOn(mLauncher);
         if (child instanceof BubbleTextView) {
             BubbleTextView btv = (BubbleTextView) child;
-            if (!dragOptions.isAccessibleDrag) {
+            if (!dragOptions.isAccessibleDrag && !editing) {
                 dragOptions.preDragCondition = btv.startLongPressAction();
             }
             if (btv.isDisplaySearchResult()) {
@@ -1995,7 +1996,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             // Lawnchair: folders aren't BubbleTextViews, so they need their own long-press
             // popup + pre-drag condition to behave like an app icon's long-press (see
             // FolderIcon#startLongPressAction).
-            if (!dragOptions.isAccessibleDrag) {
+            if (!dragOptions.isAccessibleDrag && !editing) {
                 dragOptions.preDragCondition = ((FolderIcon) child).startLongPressAction();
             }
         }

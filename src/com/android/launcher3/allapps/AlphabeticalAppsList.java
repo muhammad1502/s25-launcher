@@ -217,6 +217,19 @@ public class AlphabeticalAppsList<T extends Context & ActivityContext> implement
         return !mSearchResults.isEmpty();
     }
 
+    /** Whether it shows cards by category, instead of every app from A to Z. */
+    public boolean isLibrary() {
+        return false;
+    }
+
+    /** Puts the cards in order again: which apps are used most changes without any app being installed. */
+    public void refreshLibrary() { }
+
+    /** Shows cards by category for 0, every app from A to Z for 1. */
+    public kotlin.Unit choose(int which) {
+        return kotlin.Unit.INSTANCE;
+    }
+
     /**
      * Sets results list for search
      */

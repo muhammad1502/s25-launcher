@@ -16,6 +16,8 @@
 
 package com.android.launcher3.widget;
 
+import app.lawnchair.LawnchairAppWidgetHostView;
+
 import android.content.Context;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.RemoteViews;
@@ -26,7 +28,7 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-public class ListenableHostView extends LauncherAppWidgetHostView {
+public class ListenableHostView extends LawnchairAppWidgetHostView {
 
     private Set<Runnable> mUpdateListeners = Collections.EMPTY_SET;
 

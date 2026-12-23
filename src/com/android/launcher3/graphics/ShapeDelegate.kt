@@ -44,6 +44,7 @@ import androidx.graphics.shapes.SvgPathParser
 import androidx.graphics.shapes.rectangle
 import androidx.graphics.shapes.toPath
 import androidx.graphics.shapes.transformed
+import app.lawnchair.s25.S25Motion
 import com.android.launcher3.Flags
 import com.android.launcher3.anim.SpringAnimationBuilder
 import com.android.launcher3.icons.GraphicsUtils
@@ -351,8 +352,8 @@ interface ShapeDelegate {
             target.setClipPath(path)
             val animator =
                 animatorBuilder
-                    .setStiffness(SPRING_STIFFNESS_SHAPE_POSITION)
-                    .setDampingRatio(SPRING_DAMPING_SHAPE_POSITION)
+                    .setStiffness(S25Motion.folder(!isReversed).stiffness)
+                    .setDampingRatio(S25Motion.folder(!isReversed).damping)
                     .setStartValue(mStartValue)
                     .setEndValue(mEndValue)
                     .setMinimumVisibleChange(MIN_VISIBLE_CHANGE_SCALE)
@@ -366,8 +367,6 @@ interface ShapeDelegate {
         const val TAG = "IconShape"
         const val DEFAULT_PATH_SIZE = 100f
         const val AREA_CALC_SIZE = 1000
-        private const val SPRING_STIFFNESS_SHAPE_POSITION = 380f
-        private const val SPRING_DAMPING_SHAPE_POSITION = 0.8f
         // .1% error margin
         const val AREA_DIFF_THRESHOLD = AREA_CALC_SIZE * AREA_CALC_SIZE / 1000
 

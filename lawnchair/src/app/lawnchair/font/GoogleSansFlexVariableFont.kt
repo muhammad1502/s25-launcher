@@ -3,7 +3,7 @@ package app.lawnchair.font
 /**
  * Resolves the AOSP variable-* names used in the launcher to the matching GSF variation axes.
  *
- * @see [app.lawnchair.ui.theme.GoogleSansFlex]
+ * The launcher then shows them in the phone's own font at the same weight.
  */
 object GoogleSansFlexVariableFont {
 

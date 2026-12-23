@@ -142,7 +142,7 @@
     <dimen name="all_apps_height_extra">6dp</dimen>
     <dimen name="all_apps_paged_view_top_padding">40dp</dimen>
     <dimen name="all_apps_recycler_view_decorator_padding">1dp</dimen>
-    <dimen name="all_apps_recycler_view_decorator_group_radius">28dp</dimen>
+    <dimen name="all_apps_recycler_view_decorator_group_radius">24dp</dimen>
     <dimen name="all_apps_recycler_view_decorator_result_radius">4dp</dimen>
 
     <dimen name="all_apps_icon_drawable_padding">8dp</dimen>
@@ -239,10 +239,10 @@
     <dimen name="search_and_recommended_widgets_container_small_bottom_margin">10dp</dimen>
 
     <dimen name="widget_header_focus_ring_width">3dp</dimen>
-    <dimen name="widget_focus_ring_corner_radius">28dp</dimen>
+    <dimen name="widget_focus_ring_corner_radius">24dp</dimen>
     <dimen name="widget_header_background_border">5dp</dimen>
 
-    <dimen name="widget_list_top_bottom_corner_radius">28dp</dimen>
+    <dimen name="widget_list_top_bottom_corner_radius">24dp</dimen>
     <dimen name="widget_list_content_corner_radius">4dp</dimen>
     <!-- Button that expands the widget apps list in the widget picker. -->
     <dimen name="widgets_list_expand_button_drawable_padding">8dp</dimen>
@@ -426,7 +426,7 @@
     <dimen name="developer_options_filter_margins">10dp</dimen>
 
     <!-- Theming related -->
-    <dimen name="default_dialog_corner_radius">26dp</dimen>
+    <dimen name="default_dialog_corner_radius">24dp</dimen>
     <dimen name="dialogCornerRadius">@dimen/default_dialog_corner_radius</dimen>
 
     <!-- Onboarding bottomsheet related -->
@@ -477,7 +477,7 @@
     <dimen name="bubblebar_hotseat_adjustment_threshold">0dp</dimen>
 
     <!-- Size of the maximum radius for the enforced rounded rectangles. -->
-    <dimen name="enforced_rounded_corner_max_radius">16dp</dimen>
+    <dimen name="enforced_rounded_corner_max_radius">24dp</dimen>
 
     <!-- Size of the radius for the rounded corners of Persistent Taskbar. -->
     <dimen name="persistent_taskbar_corner_radius">16dp</dimen>
@@ -573,7 +573,7 @@
     <dimen name="ps_lock_icon_text_margin_start_expanded">8dp</dimen>
     <dimen name="ps_lock_icon_text_margin_end_expanded">6dp</dimen>
     <dimen name="ps_lock_button_background_padding">10dp</dimen>
-    <dimen name="ps_floating_mask_corner_radius">28dp</dimen>
+    <dimen name="ps_floating_mask_corner_radius">24dp</dimen>
     <dimen name="ps_floating_mask_end_padding">16dp</dimen>
 
     <!-- WindowManagerProxy -->

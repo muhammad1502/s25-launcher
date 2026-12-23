@@ -39,6 +39,7 @@ import com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_X
 import com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_Y
 import com.android.launcher3.LauncherAnimUtils.VIEW_TRANSLATE_Z
 import com.android.launcher3.LauncherAnimUtils.WORKSPACE_SCALE_PROPERTY_FACTORY
+import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
 import com.android.launcher3.R
 import com.android.launcher3.Utilities.isDarkTheme
@@ -48,6 +49,9 @@ import com.android.launcher3.folder.ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN
 import com.android.launcher3.util.MultiPropertyFactory
 import com.android.launcher3.util.MultiPropertyFactory.MULTI_PROPERTY_VALUE
 
+import app.lawnchair.s25.S25Glass
+import app.lawnchair.s25.S25Motion
+import app.lawnchair.s25.S25Spring
 import app.lawnchair.util.getFolderAnimDurationDelta
 
 /** Holder for Animators created from [FolderAnimationSpringBuilderManager] */
@@ -58,15 +62,25 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
     }
 
     companion object Factory {
+        /** What an open folder hides. */
+        val Launcher.viewsBehindFolder: List<View>
+            get() = listOfNotNull(workspace, hotseat, workspace.pageIndicator as? View)
+
+        /** Its own property, because Launcher3 already changes the alpha of these views in other animations. */
+        private val TRANSITION_ALPHA =
+            object : FloatProperty<View>("transitionAlpha") {
+                override fun get(view: View) = view.transitionAlpha
+
+                override fun setValue(view: View, value: Float) {
+                    view.transitionAlpha = value.coerceIn(0f, 1f)
+                }
+            }
+
         private const val LAUNCHER_SCALE = 0.975f
         private const val FOLDER_NAME_ALPHA_DURATION = 32
         private const val LARGE_FOLDER_FOOTER_DURATION = 128
-        private const val STIFFNESS_SHAPE_POSITION = 380f
-        private const val DAMPING_SHAPE_POSITION = 0.8f
         private const val STIFFNESS_ALPHA = 1600f
         private const val DAMPING_ALPHA = 0.9f
-        private const val STIFFNESS_LAUNCHER_SCRIM = 380f
-        private const val DAMPING_LAUNCHER_SCRIM = 0.98f
         private const val WALLPAPER_ZOOM = 0.125f
 
         /**
@@ -181,8 +195,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_SHAPE_POSITION,
-                damping = DAMPING_SHAPE_POSITION,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Motion.folder(isOpening).damping,
                 startValue = animationData.xDistance,
                 endValue = 0f,
                 minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
@@ -194,8 +208,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_SHAPE_POSITION,
-                damping = DAMPING_SHAPE_POSITION,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Motion.folder(isOpening).damping,
                 startValue = animationData.yDistance,
                 endValue = 0f,
                 minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
@@ -207,8 +221,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_SHAPE_POSITION,
-                damping = DAMPING_SHAPE_POSITION,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Motion.folder(isOpening).damping,
                 startValue = animationData.initialFolderScale,
                 endValue = 1f,
                 minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
@@ -242,8 +256,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_SHAPE_POSITION,
-                damping = DAMPING_SHAPE_POSITION,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Motion.folder(isOpening).damping,
                 startValue = animationData.initialFolderScale,
                 endValue = 1f,
                 minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
@@ -256,8 +270,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_SHAPE_POSITION,
-                damping = DAMPING_SHAPE_POSITION,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Motion.folder(isOpening).damping,
                 startValue = -(animationData.contentHeightDifference),
                 endValue = 0f,
                 minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
@@ -272,8 +286,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = if (animationData.isOpening) midDuration else 0,
-                stiffness = STIFFNESS_SHAPE_POSITION,
-                damping = DAMPING_SHAPE_POSITION,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Motion.folder(isOpening).damping,
                 startValue = -folder.elevation,
                 endValue = 0f,
                 minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
@@ -297,8 +311,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_SHAPE_POSITION,
-                damping = DAMPING_SHAPE_POSITION,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Motion.folder(isOpening).damping,
                 startValue = 0f,
                 endValue = WALLPAPER_ZOOM,
                 minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
@@ -330,6 +344,22 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                         )
                         .apply { duration = animationData.defaultDuration.toLong() }
                 )
+
+                if (folderBackground is S25Glass) {
+                    playSpringAnimation(
+                        context = context,
+                        animatorSet = animatorSet,
+                        isOpening = isOpening,
+                        startDelay = 0,
+                        stiffness = S25Motion.folder(isOpening).stiffness,
+                        damping = S25Spring.SMOOTH,
+                        startValue = 0f,
+                        endValue = 1f,
+                        minVisibleChange = MIN_VISIBLE_CHANGE_ALPHA,
+                        property = S25Glass.CALM,
+                        view = folderBackground,
+                    )
+                }
 
                 val footerAlphaDuration: Int
                 var footerStartDelay = 0
@@ -433,8 +463,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_LAUNCHER_SCRIM,
-                damping = DAMPING_LAUNCHER_SCRIM,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Spring.SMOOTH,
                 startValue = 0f,
                 endValue = finalScrimAlpha,
                 minVisibleChange = MIN_VISIBLE_CHANGE_ALPHA,
@@ -446,8 +476,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_LAUNCHER_SCRIM,
-                damping = DAMPING_LAUNCHER_SCRIM,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Spring.SMOOTH,
                 startValue = 1f,
                 endValue = LAUNCHER_SCALE,
                 minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
@@ -459,14 +489,29 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 animatorSet = animatorSet,
                 isOpening = isOpening,
                 startDelay = 0,
-                stiffness = STIFFNESS_LAUNCHER_SCRIM,
-                damping = DAMPING_LAUNCHER_SCRIM,
+                stiffness = S25Motion.folder(isOpening).stiffness,
+                damping = S25Spring.SMOOTH,
                 startValue = 1f,
                 endValue = LAUNCHER_SCALE,
                 minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,
                 property = hotseatScale,
                 view = hotseat,
             )
+            launcher.viewsBehindFolder.forEach { behind ->
+                playSpringAnimation(
+                    context = context,
+                    animatorSet = animatorSet,
+                    isOpening = isOpening,
+                    startDelay = 0,
+                    stiffness = S25Motion.folder(isOpening).stiffness,
+                    damping = S25Spring.SMOOTH,
+                    startValue = 1f,
+                    endValue = 0f,
+                    minVisibleChange = MIN_VISIBLE_CHANGE_ALPHA,
+                    property = TRANSITION_ALPHA,
+                    view = behind,
+                )
+            }
             animatorSet.addListener(FolderScrimAnimationListener(scrimView, isOpening, launcher))
         }
 
@@ -522,8 +567,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                     animatorSet = animatorSet,
                     isOpening = isOpening,
                     startDelay = iconDelay,
-                    stiffness = STIFFNESS_SHAPE_POSITION,
-                    damping = DAMPING_SHAPE_POSITION,
+                    stiffness = S25Motion.folder(isOpening).stiffness,
+                    damping = S25Motion.folder(isOpening).damping,
                     startValue = xDistance,
                     endValue = 0f,
                     minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
@@ -535,8 +580,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                     animatorSet = animatorSet,
                     isOpening = isOpening,
                     startDelay = iconDelay,
-                    stiffness = STIFFNESS_SHAPE_POSITION,
-                    damping = DAMPING_SHAPE_POSITION,
+                    stiffness = S25Motion.folder(isOpening).stiffness,
+                    damping = S25Motion.folder(isOpening).damping,
                     startValue = yDistance,
                     endValue = 0f,
                     minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
@@ -549,8 +594,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                         animatorSet = animatorSet,
                         isOpening = isOpening,
                         startDelay = iconDelay,
-                        stiffness = STIFFNESS_SHAPE_POSITION,
-                        damping = DAMPING_SHAPE_POSITION,
+                        stiffness = S25Motion.folder(isOpening).stiffness,
+                        damping = S25Motion.folder(isOpening).damping,
                         startValue = initialIconScale,
                         endValue = 1f,
                         minVisibleChange = MIN_VISIBLE_CHANGE_SCALE,

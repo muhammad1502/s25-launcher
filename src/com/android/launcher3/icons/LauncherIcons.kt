@@ -19,6 +19,7 @@ import android.content.Context
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import android.os.UserHandle
 import com.android.launcher3.Flags
 import com.android.launcher3.InvariantDeviceProfile
@@ -27,6 +28,7 @@ import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.dagger.LauncherComponentProvider.appComponent
 import com.android.launcher3.graphics.ThemeManager
 import com.android.launcher3.pm.UserCache
+import app.lawnchair.s25.S25Icon
 import com.android.launcher3.util.UserIconInfo
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -65,6 +67,14 @@ internal constructor(
     override fun getShapePath(drawable: AdaptiveIconDrawable, iconBounds: Rect): Path {
         if (!Flags.enableLauncherIconShapes()) return super.getShapePath(drawable, iconBounds)
         return themeManager.iconShape.getPath(iconBounds)
+    }
+
+    /** Every icon the launcher shows comes through here: apps, shortcuts and pinned pages alike. */
+    override fun createBadgedIconBitmap(icon: Drawable, options: IconOptions?): BitmapInfo {
+        if (!S25Icon.isOn(mContext) || icon is BitmapInfo.Extender) return super.createBadgedIconBitmap(icon, options)
+        val bitmap = S25Icon.draw(mContext, icon, mIconBitmapSize, themeManager.iconShape)
+        val color = options?.mExtractedColor ?: ColorExtractor.findDominantColorByHue(bitmap)
+        return BitmapInfo.of(bitmap, color).withFlags(getBitmapFlagOp(options))
     }
 
     override fun close() {

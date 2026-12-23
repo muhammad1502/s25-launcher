@@ -39,6 +39,9 @@
     <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" tools:ignore="ProtectedPermissions"/>
     <uses-permission android:name="android.permission.SUSPEND_APPS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FLASHLIGHT" />
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
+    <!-- The brightness and rotation of the control panel. Only works once it is allowed in Settings. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
     <!-- Support non-cellular enabled devices -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -125,6 +128,15 @@
         </activity>
 
         <activity
+            android:name="app.lawnchair.s25.S25WallpaperActivity"
+            android:theme="@style/Theme.Transparent" />
+
+        <activity
+            android:name="app.lawnchair.s25.S25GlassActivity"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.OnlyWallpaper" />
+
+        <activity
             android:name="app.lawnchair.BlankActivity"
             android:theme="@style/Theme.Transparent" />
 
@@ -191,6 +203,54 @@
             android:exported="false"
             android:process=":bugReport"
             android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name="app.lawnchair.s25.TodayWidget"
+            android:exported="false"
+            android:label="@string/s25_widget_today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/s25_widget_today" />
+        </receiver>
+
+        <receiver
+            android:name="app.lawnchair.s25.ClockWidget"
+            android:exported="false"
+            android:label="@string/s25_widget_clock">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/s25_widget_clock" />
+        </receiver>
+
+        <receiver
+            android:name="app.lawnchair.s25.CalendarWidget"
+            android:exported="false"
+            android:label="@string/s25_widget_calendar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/s25_widget_calendar" />
+        </receiver>
+
+        <receiver
+            android:name="app.lawnchair.s25.BatteryWidget"
+            android:exported="false"
+            android:label="@string/s25_widget_battery">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/s25_widget_battery" />
+        </receiver>
 
         <receiver
             android:name="app.lawnchair.smartspace.SmartspaceAppWidgetProvider"

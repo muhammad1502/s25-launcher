@@ -33,12 +33,16 @@ import androidx.annotation.Nullable;
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DeviceProfile;
+import com.android.launcher3.Hotseat;
+import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 import com.android.launcher3.compat.AccessibilityManagerCompat;
 import com.android.launcher3.dragndrop.DragLayer;
 
+import app.lawnchair.s25.S25Glass;
+import app.lawnchair.s25.S25GlassTracker;
+import app.lawnchair.s25.S25Style;
 import app.lawnchair.theme.color.tokens.ColorTokens;
-import app.lawnchair.theme.drawable.DrawableTokens;
 
 /**
  * A toast-like UI at the bottom of the screen with a label, button action, and dismiss action.
@@ -94,10 +98,10 @@ public class Snackbar extends AbstractFloatingView {
         snackbar.setOrientation(HORIZONTAL);
         snackbar.setGravity(Gravity.CENTER_VERTICAL);
         Resources res = snackbar.getResources();
-        snackbar.setElevation(res.getDimension(R.dimen.snackbar_elevation));
         int padding = res.getDimensionPixelSize(R.dimen.snackbar_padding);
         snackbar.setPadding(padding, padding, padding, padding);
-        snackbar.setBackground(DrawableTokens.RoundRectPrimary.resolve(((Context)activity).getApplicationContext()));
+        snackbar.setBackground(new S25Glass((Context) activity, /* text= */ true, S25Style.PANEL_CORNER));
+        new S25GlassTracker(snackbar, snackbar::invalidate);
 
         snackbar.mIsOpen = true;
         BaseDragLayer dragLayer = activity.getDragLayer();
@@ -123,13 +127,19 @@ public class Snackbar extends AbstractFloatingView {
                 + (deviceProfile.isTaskbarPresent
                 ? deviceProfile.getTaskbarProfile().getHeight() + deviceProfile.getTaskbarOffsetY()
                 : insets.bottom));
+        // Above the dock, not over it, and clear of the buttons there while Home is being edited.
+        if (activity instanceof Launcher launcher) {
+            Hotseat dock = launcher.getHotseat();
+            float space = (2 * S25Style.EDGE + S25Style.PILL) * res.getDisplayMetrics().density;
+            params.bottomMargin = dragLayer.getHeight() - dock.getTop() - (int) dock.getGlassTop() + (int) space;
+        }
 
         TextView labelView = snackbar.findViewById(R.id.label);
         labelView.setText(labelString);
 
         TextView actionView = snackbar.findViewById(R.id.action);
         labelView.setTextColor(ColorTokens.TextColorPrimary.resolveColor(((Context) activity).getApplicationContext()));
-        actionView.setTextColor(ColorTokens.ColorAccent.resolveColor(((Context) activity).getApplicationContext()));
+        actionView.setTextColor(ColorTokens.TextColorPrimary.resolveColor(((Context) activity).getApplicationContext()));
         float actionWidth;
         if (actionStringResId != NO_ID) {
             String actionText = res.getString(actionStringResId);

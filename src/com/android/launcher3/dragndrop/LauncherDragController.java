@@ -154,7 +154,8 @@ public class LauncherDragController extends DragController<Launcher> {
                         dragViewScaleOnDrop,
                         scalePx);
 
-        dragView.setItemInfo(dragInfo);
+        // Our icons are drawn as a whole, so there are no layers for DragView to take apart and wobble.
+        if (!app.lawnchair.s25.S25Icon.isOn(mActivity)) dragView.setItemInfo(dragInfo);
         mDragObject.dragComplete = false;
 
         mDragObject.xOffset = mMotionDown.x - (dragLayerX + dragRegionLeft);

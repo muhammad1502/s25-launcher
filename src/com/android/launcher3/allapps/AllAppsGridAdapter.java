@@ -44,6 +44,8 @@ import com.android.launcher3.views.ActivityContext;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import app.lawnchair.s25.S25LibraryItems;
+
 /**
  * The grid view adapter of all the apps.
  *
@@ -189,6 +191,12 @@ public class AllAppsGridAdapter<T extends Context & ActivityContext> extends
         @Override
         protected int incrementTotalHeight(Adapter adapter, int position, int heightUntilLastPos) {
             AllAppsGridAdapter.AdapterItem item = mApps.getAdapterItems().get(position);
+            if (S25LibraryItems.isCard(item.viewType)) {
+                List<AdapterItem> items = mApps.getAdapterItems();
+                int before = 0;
+                while (position > before && S25LibraryItems.isCard(items.get(position - before - 1).viewType)) before++;
+                return before % 2 == 0 ? heightUntilLastPos + mCachedSizes.get(item.viewType) : heightUntilLastPos;
+            }
             // only account for the first icon in the row since they are the same size
             // within a row
             return (isIconViewType(item.viewType) && item.rowAppIndex != 0)
@@ -206,7 +214,8 @@ public class AllAppsGridAdapter<T extends Context & ActivityContext> extends
                 totalSpans *= itemPerRow;
             }
         }
-        mGridLayoutMgr.setSpanCount(totalSpans);
+        // The cards of the App Library take half a row.
+        mGridLayoutMgr.setSpanCount(totalSpans % 2 == 0 ? totalSpans : totalSpans * 2);
     }
 
     /**
@@ -227,6 +236,9 @@ public class AllAppsGridAdapter<T extends Context & ActivityContext> extends
                 return totalSpans;
             }
             int viewType = items.get(position).viewType;
+            if (S25LibraryItems.isCard(viewType)) {
+                return totalSpans / 2;
+            }
             if (isIconViewType(viewType)) {
                 return totalSpans / mAppsPerRow;
             } else {

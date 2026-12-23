@@ -7,12 +7,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.RemoteViews
+import app.lawnchair.s25.S25WidgetView
 import app.lawnchair.smartspace.SmartspaceAppWidgetProvider
 import com.android.launcher3.R
 import com.android.launcher3.util.Themes
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 
-class LawnchairAppWidgetHostView @JvmOverloads constructor(
+open class LawnchairAppWidgetHostView @JvmOverloads constructor(
     context: Context,
     private var previewMode: Boolean = false,
 ) : LauncherAppWidgetHostView(context) {
@@ -66,6 +67,7 @@ class LawnchairAppWidgetHostView @JvmOverloads constructor(
 
         @JvmStatic
         fun inflateCustomView(context: Context, info: AppWidgetProviderInfo, previewMode: Boolean): ViewGroup? {
+            S25WidgetView.of(context, info.provider.packageName, info.provider.className)?.let { return it }
             val layoutId = customLayouts[info.provider] ?: return null
 
             val inflationContext = if (previewMode) Themes.createWidgetPreviewContext(context) else context

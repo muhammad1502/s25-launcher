@@ -4,6 +4,8 @@ import android.content.Context
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
+import app.lawnchair.s25.S25Library
+import app.lawnchair.search.adapter.SPACE
 import app.lawnchair.search.adapter.SearchLinksTarget
 import app.lawnchair.search.adapter.SearchTargetCompat
 import app.lawnchair.search.adapter.SearchTargetFactory
@@ -51,6 +53,7 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
     private var currentJob: Job? = null
     private var modelRetryJob: Job? = null
 
+    private val library = S25Library(context)
     private val appSearchProvider = AppSearchProvider
     private val shortcutSearchProvider = ShortcutSearchProvider
     private val historySearchProvider = HistorySearchProvider
@@ -108,11 +111,25 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
         val prefs = PreferenceManager.getInstance(context)
         val historyEnabled = prefs.searchResulRecentSuggestion.get()
 
-        if (!historyEnabled) {
-            callback.clearSearchResult()
-        } else {
+        modelRetryJob = appState.model.runWhenModelLoaded(coroutineScope) { apps ->
+            val prefs2 = PreferenceManager2.getInstance(context)
+            val visible = apps.data.asSequence().filterHiddenApps("", prefs2.hiddenApps.firstCached(), prefs2.hiddenAppsInSearch.firstCached()).toList()
+            currentJob?.cancel()
             currentJob = coroutineScope.launch {
-                val prefs2 = PreferenceManager2.getInstance(context)
+                val factory = SearchTargetFactory(context)
+                val perRow = LauncherAppState.getIDP(context).numAllAppsColumns
+                val suggested = library.suggest(visible, SUGGESTED_ROWS * perRow)
+                val suggestions = if (suggested.isEmpty()) emptyList() else {
+                    listOf(factory.createHeaderTarget(context.getString(R.string.s25_suggestions))) +
+                        suggested.map { factory.createAppSearchTarget(it) } + factory.createHeaderTarget(SPACE)
+                }
+                if (!historyEnabled) {
+                    val items = transformSearchResults(suggestions)
+                    withContext(Dispatchers.Main) {
+                        if (items.isEmpty()) callback.clearSearchResult() else callback.onSearchResult("", ArrayList(items))
+                    }
+                    return@launch
+                }
                 val maxHistory = prefs2.maxRecentResultCount.firstCached()
 
                 val historyResults = historySearchProvider.getRecentKeywords(context, maxHistory)
@@ -129,7 +146,7 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
                     )
                 }
 
-                val searchTargets = translateToSearchTargets(resultsToTranslate)
+                val searchTargets = suggestions + translateToSearchTargets(resultsToTranslate)
                 val adapterItems = transformSearchResults(searchTargets)
                 withContext(Dispatchers.Main) {
                     callback.onSearchResult("", ArrayList(adapterItems))
@@ -200,5 +217,9 @@ class LawnchairLocalSearchAlgorithm(context: Context) : LawnchairSearchAlgorithm
         return sectionBuilders.flatMap { builder ->
             builder.build(context, factory, results)
         }
+    }
+
+    private companion object {
+        const val SUGGESTED_ROWS = 2
     }
 }

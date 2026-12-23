@@ -1,0 +1,5 @@
+<resources>
+    <item name="s25_previous" type="id" />
+    <item name="s25_play" type="id" />
+    <item name="s25_next" type="id" />
+</resources>

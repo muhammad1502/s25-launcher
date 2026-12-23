@@ -111,6 +111,9 @@ constructor(
                 )
             }
 
+            // An optional setup screen is never opened, so a widget must not wait for it.
+            val needsSetup = WidgetAddFlowHandler(appWidgetInfo).needsConfigure()
+
             // If we do not have a valid id, try to bind an id.
             if (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_NOT_VALID)) {
                 if (!item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_ALLOCATED)) {
@@ -158,7 +161,7 @@ constructor(
                         // If the widget has a configure activity, it is still needs to set it
                         // up, otherwise the widget is ready to go.
                         item.restoreStatus =
-                            if ((appWidgetInfo.configure == null) || isDirectConfig)
+                            if (!needsSetup || isDirectConfig)
                                 LauncherAppWidgetInfo.RESTORE_COMPLETED
                             else LauncherAppWidgetInfo.FLAG_UI_NOT_READY
                     }
@@ -166,7 +169,7 @@ constructor(
                 }
             } else if (
                 (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_UI_NOT_READY) &&
-                    (appWidgetInfo.configure == null))
+                    !needsSetup)
             ) {
                 // The widget was marked as UI not ready, but there is no configure activity to
                 // update the UI.
@@ -174,7 +177,7 @@ constructor(
                 update = true
             } else if (
                 (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_UI_NOT_READY) &&
-                    appWidgetInfo.configure != null)
+                    needsSetup)
             ) {
                 if (widgetHelper.isAppWidgetRestored(item.appWidgetId)) {
                     item.restoreStatus = LauncherAppWidgetInfo.RESTORE_COMPLETED

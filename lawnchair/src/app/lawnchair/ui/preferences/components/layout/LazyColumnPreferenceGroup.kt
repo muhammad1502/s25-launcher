@@ -100,8 +100,8 @@ fun PreferenceGroupItem(
     content: @Composable () -> Unit,
 ) {
     val shape = remember(cutTop, cutBottom) {
-        val top = if (cutTop) 0.dp else 16.dp
-        val bottom = if (cutBottom) 0.dp else 16.dp
+        val top = if (cutTop) 0.dp else 24.dp
+        val bottom = if (cutBottom) 0.dp else 24.dp
         RoundedCornerShape(top, top, bottom, bottom)
     }
     Surface(

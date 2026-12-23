@@ -151,12 +151,11 @@ android {
     namespace "com.android.launcher3"
     defaultConfig {
         /*
-         * Lawnchair Launcher 16.0 Beta 1.0
-         * see https://docs.lawnchair.app/developers/standards/development-workflow#versioning-scheme
+         * S25 Launcher 0.4.4, built on Lawnchair Launcher 16.0 Beta 1.0
          */
-        versionCode 16_00_02_01_00
-        versionName "${versionDisplayName}"
-        buildConfigField "String", "VERSION_DISPLAY_NAME", "\"${versionDisplayName}\""
+        versionCode 8
+        versionName "0.4.4"
+        buildConfigField "String", "VERSION_DISPLAY_NAME", "\"0.4.4, on Lawnchair ${version} ${releaseName}\""
         buildConfigField "String", "MAJOR_VERSION", "\"${majorVersion}\""
         buildConfigField "String", "COMMIT_HASH", "\"${buildCommit}\""
         buildConfigField "boolean", "ENABLE_AUTO_INSTALLS_LAYOUT", "false"
@@ -227,7 +226,7 @@ android {
 
         debug {
             applicationIdSuffix ".debug"
-            resValue("string", "derived_app_name", "Lawnchair (Debug)")
+            resValue("string", "derived_app_name", "S25 Launcher (Debug)")
 
             manifestPlaceholders.quickstepMinSdk = "0"
             manifestPlaceholders.quickstepMaxSdk = "100000"
@@ -236,7 +235,7 @@ android {
         }
 
         release {
-            resValue("string", "derived_app_name", "Lawnchair")
+            resValue("string", "derived_app_name", "S25 Launcher")
             minifyEnabled true
             shrinkResources true
             pseudoLocalesEnabled false
@@ -263,11 +262,11 @@ android {
 
         withQuickstep {
             dimension "recents"
-            minSdk = 26
+            minSdk = 35 // the S25 Ultra shipped with Android 15
         }
 
         github {
-            applicationId 'app.lawnchair'
+            applicationId 'io.github.muhammad1502.s25launcher'
             dimension "channel"
         }
 
@@ -317,6 +316,7 @@ android {
 
         github {
             manifest.srcFile "github/AndroidManifest.xml"
+            res.srcDirs = ["github/res"]
         }
 
         nightly {
@@ -349,7 +349,7 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         def channel = variant.productFlavors.last().second
         variant.outputs.forEach { output ->
-            output.outputFileName.set("Lawnchair.${output.versionName.get()}.$channel.${variant.buildType}.apk")
+            output.outputFileName.set("S25-Launcher-${output.versionName.get()}-${variant.buildType}.apk")
         }
 
         // Lawnchair-TODO: A better way to sync proto file to the IDE preventing missing or outdated result. Please remove if this is the best solution we have right now
@@ -485,6 +485,9 @@ dependencies {
     }
 
     implementation libs.hoko.blur
+
+    // Apple's continuous corners
+    implementation libs.kyant.shapes
 
     implementation libs.androidx.window
 

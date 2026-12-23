@@ -67,7 +67,7 @@ private fun checkOnePlusStock(): Boolean = when {
     else -> false
 }
 
-private fun checkSamsungStock(): Boolean = when {
+fun checkSamsungStock(): Boolean = when {
     getSystemProperty("ro.build.version.oneui", "").isNotEmpty() -> true
     getSystemProperty("ro.build.PDA", "").isNotEmpty() && getSystemProperty("ro.build.hidden_ver", "").isNotEmpty() -> true
     else -> false
@@ -136,7 +136,6 @@ private fun checkGenericVFirstQuarterlyRelease(): Boolean = when {
 private fun checkGestureNavContract(): Boolean = when {
     !Utilities.ATLEAST_Q -> false
     checkOnePlusStock() -> false
-    checkSamsungStock() -> false
     checkXiaomiStock() -> false
     checkHuaweiHonorStock() -> false
     checkOppoStock() -> false

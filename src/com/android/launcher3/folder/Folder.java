@@ -142,6 +142,8 @@ import com.patrykmichalik.opto.core.PreferenceExtensionsKt;
 import app.lawnchair.preferences2.PreferenceManager2;
 import app.lawnchair.theme.color.ColorOption;
 import app.lawnchair.theme.color.tokens.ColorTokens;
+import app.lawnchair.s25.S25Glass;
+import app.lawnchair.s25.S25GlassTracker;
 import app.lawnchair.theme.drawable.DrawableTokens;
 import app.lawnchair.util.EditTextExtensions;
 import app.lawnchair.util.LawnchairUtilsKt;
@@ -338,8 +340,14 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         final DeviceProfile dp = mActivityContext.getDeviceProfile();
         final int paddingLeftRight = dp.folderContentPaddingLeftRight;
 
-        mBackground = DrawableTokens.RoundRectFolder.resolve(getContext());
-        mBackground.setColor(LawnchairUtilsKt.resolveFolderBackgroundColor(getContext()));
+        if (LawnchairUtilsKt.getCustomFolderColor(getContext()) == 0) {
+            mBackground = new S25Glass(getContext(), /* text= */ true);
+            mBackground.setCallback(this);
+            new S25GlassTracker(this, this::invalidate);
+        } else {
+            mBackground = DrawableTokens.RoundRectFolder.resolve(getContext());
+            mBackground.setColor(LawnchairUtilsKt.resolveFolderBackgroundColor(getContext()));
+        }
         var alpha = LawnchairUtilsKt.getFolderBackgroundAlpha(getContext());
         mBackground.setAlpha(alpha);
 
@@ -352,7 +360,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mFooterHeight = dp.folderFooterHeightPx;
         mFolderName = findViewById(R.id.folder_name);
         if (Flags.enableLauncherVisualRefresh()) {
-            mFolderName.setTypeface(Typeface.create("google-sans-flex", Typeface.NORMAL));
+            mFolderName.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         }
         mFolderName.setTextSize(TypedValue.COMPLEX_UNIT_PX, dp.folderLabelTextSizePx);
         mFolderName.setOnBackKeyListener(this);
@@ -1414,8 +1422,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         int centeredTop = centerY - height / 2;
 
         sTempRect.set(mActivityContext.getFolderBoundingBox());
-        int left = Utilities.boundToRange(centeredLeft, sTempRect.left, sTempRect.right - width);
-        int top = Utilities.boundToRange(centeredTop, sTempRect.top, sTempRect.bottom - height);
+        // In the middle of the screen, wherever its icon is, since Home fades out behind it.
+        int left = sTempRect.centerX() - width / 2;
+        int top = sTempRect.centerY() - height / 2;
         int[] inOutPosition = new int[]{left, top};
         mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
         left = inOutPosition[0];
@@ -2045,8 +2054,14 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (mClipPath != null) {
             // clipPath is non-null while clip reveal animation is playing
             int count = canvas.save();
-            canvas.clipPath(mClipPath.getPath());
-            mBackground.draw(canvas);
+            if (mBackground instanceof S25Glass glass) {
+                // Glass takes the shape itself, so its edge stays lit while the folder grows.
+                glass.drawAs(canvas, mClipPath.getBounds(), mClipPath.getCornerRadius());
+                canvas.clipPath(mClipPath.getPath());
+            } else {
+                canvas.clipPath(mClipPath.getPath());
+                mBackground.draw(canvas);
+            }
             if (!mIsAnimatingClosed) {
                 // If animating open, clip the content to the clip path to keep in bounds.
                 super.dispatchDraw(canvas);

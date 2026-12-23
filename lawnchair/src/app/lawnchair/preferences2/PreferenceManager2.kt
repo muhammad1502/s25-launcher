@@ -260,7 +260,7 @@ class PreferenceManager2 @Inject constructor(
 
     val appDrawerSearchBarBackground = preference(
         key = booleanPreferencesKey(name = "all_apps_search_bar_background"),
-        defaultValue = context.resources.getBoolean(R.bool.config_default_search_bar_background),
+        defaultValue = false,
         onSet = { reloadHelper.recreate() },
     )
 
@@ -864,7 +864,12 @@ class PreferenceManager2 @Inject constructor(
      * */
     val swipeDownGestureHandler = serializablePreference<GestureHandlerConfig>(
         key = stringPreferencesKey("swipe_down_gesture_handler"),
-        defaultValue = GestureHandlerConfig.OpenNotifications,
+        defaultValue = GestureHandlerConfig.OpenAppSearch,
+    )
+
+    val swipeDownRightGestureHandler = serializablePreference<GestureHandlerConfig>(
+        key = stringPreferencesKey("swipe_down_right_gesture_handler"),
+        defaultValue = GestureHandlerConfig.OpenPanel,
     )
 
     val twoFingerSwipeUpGestureHandler = serializablePreference<GestureHandlerConfig>(

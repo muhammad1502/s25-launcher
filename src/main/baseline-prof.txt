@@ -1,0 +1,3 @@
+# The S25 look, compiled when it is installed, so its first animations are as smooth as later ones.
+HSPLapp/lawnchair/s25/**->**(**)**
+Lapp/lawnchair/s25/**;

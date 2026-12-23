@@ -105,6 +105,8 @@ public class ItemClickHandler {
         if (!launcher.getWorkspace().isFinishedSwitchingState()) return;
 
         Object tag = v.getTag();
+        // Touches never get here while Home is being edited, but a keyboard or screen reader does.
+        if (!(tag instanceof FolderInfo) && app.lawnchair.s25.S25Edit.isOn(launcher)) return;
         if (tag instanceof WorkspaceItemInfo) {
             onClickAppShortcut(v, (WorkspaceItemInfo) tag, launcher);
         } else if (tag instanceof FolderInfo) {

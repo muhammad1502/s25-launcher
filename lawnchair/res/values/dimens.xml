@@ -38,7 +38,7 @@
     <dimen name="all_apps_search_vertical_offset">30dp</dimen>
     <dimen name="qsb_g_icon_marginStart">16dp</dimen>
     <dimen name="qsb_icon_padding">10dp</dimen>
-    <dimen name="qsb_margin_top_adjusting">20dp</dimen>
+    <dimen name="qsb_margin_top_adjusting">12dp</dimen>
     <dimen name="qsb_min_width_with_mic">124dp</dimen>
     <dimen name="qsb_shadow_margin">6dp</dimen>
     <dimen name="qsb_widget_height">64dp</dimen>
@@ -51,7 +51,7 @@
     <dimen name="search_box_container_height">60dp</dimen>
     <dimen name="search_box_height">52dp</dimen>
     <dimen name="search_decoration_padding">1dp</dimen>
-    <dimen name="search_group_radius">20dp</dimen>
+    <dimen name="search_group_radius">24dp</dimen>
     <dimen name="search_hero_inline_button_text_size">12sp</dimen>
     <dimen name="search_result_recycler_view_padding">8dp</dimen>
     <dimen name="search_result_hero_title_size">16sp</dimen>

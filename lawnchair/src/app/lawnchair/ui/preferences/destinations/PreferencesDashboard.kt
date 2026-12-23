@@ -46,6 +46,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +76,9 @@ import app.lawnchair.ui.preferences.components.layout.ProvideDescriptionTextStyl
 import app.lawnchair.ui.preferences.data.liveinfo.SyncLiveInformation
 import app.lawnchair.ui.preferences.navigation.About
 import app.lawnchair.ui.preferences.navigation.AppDrawer
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.lawnchair.s25.S25Backdrop
+import app.lawnchair.s25.S25GlassActivity
 import app.lawnchair.ui.preferences.navigation.BackupAndRestore
 import app.lawnchair.ui.preferences.navigation.DebugMenu
 import app.lawnchair.ui.preferences.navigation.Dock
@@ -87,6 +93,7 @@ import app.lawnchair.ui.preferences.navigation.Search
 import app.lawnchair.ui.preferences.navigation.Smartspace
 import app.lawnchair.ui.util.addIf
 import app.lawnchair.util.isDefaultLauncher
+import app.lawnchair.util.requestManageAllFilesAccessPermission
 import app.lawnchair.util.restartLauncher
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
@@ -107,7 +114,7 @@ fun PreferencesDashboard(
     val aboutDescrption = if (prefs.hideVersionInfo.get()) {
         prefs.pseudonymVersion.get()
     } else {
-        "${context.getString(R.string.derived_app_name)} ${BuildConfig.MAJOR_VERSION}"
+        "${context.getString(R.string.derived_app_name)} ${BuildConfig.VERSION_NAME}"
     }
 
     PreferenceLayout(
@@ -126,6 +133,19 @@ fun PreferencesDashboard(
 
         if (!context.isDefaultLauncher()) {
             PreferencesSetDefaultLauncherWarning()
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        var need by remember { mutableStateOf(S25Backdrop.need()) }
+        LifecycleResumeEffect(Unit) {
+            need = S25Backdrop.need()
+            onPauseOrDispose { }
+        }
+        if (need != S25Backdrop.Need.NOTHING) {
+            val access = need == S25Backdrop.Need.ACCESS
+            PreferencesTip(stringResource(if (access) R.string.s25_wallpaper_access else R.string.s25_glass_screenshot)) {
+                if (access) context.requestManageAllFilesAccessPermission() else context.startActivity(Intent(context, S25GlassActivity::class.java))
+            }
             Spacer(modifier = Modifier.height(8.dp))
         }
 
@@ -342,6 +362,21 @@ fun PreferencesSetDefaultLauncherWarning(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    PreferencesTip(stringResource(R.string.set_default_launcher_tip), modifier) {
+        Intent(Settings.ACTION_HOME_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .let { context.startActivity(it) }
+        (context as? Activity)?.finish()
+    }
+}
+
+@Composable
+private fun PreferencesTip(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
     val mMSDLPlayerWrapper = MSDLPlayerWrapper.INSTANCE.get(context)
     Surface(
         modifier = modifier.padding(horizontal = 16.dp),
@@ -352,15 +387,12 @@ fun PreferencesSetDefaultLauncherWarning(
             modifier = Modifier,
             onClick = {
                 mMSDLPlayerWrapper.playToken(MSDLToken.TAP_MEDIUM_EMPHASIS)
-                Intent(Settings.ACTION_HOME_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .let { context.startActivity(it) }
-                (context as? Activity)?.finish()
+                onClick()
             },
             title = {
                 ProvideDescriptionTextStyle {
                     Text(
-                        text = stringResource(id = R.string.set_default_launcher_tip),
+                        text = text,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

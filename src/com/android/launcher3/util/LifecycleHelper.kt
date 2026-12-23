@@ -74,6 +74,12 @@ class LifecycleHelper(
 
     override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
         savedStateRegistryController.performRestore(savedInstanceState)
+        // LC: a recreated activity gets the window of the old one, whose owner is destroyed. Compose
+        // views attach to it during onCreate, and with that owner they would never update.
+        activity.window.peekDecorView()?.let {
+            it.setViewTreeLifecycleOwner(owner)
+            it.setViewTreeSavedStateRegistryOwner(owner)
+        }
     }
 
     override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) {
