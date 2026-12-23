@@ -3,6 +3,12 @@
 A personal home screen for the Galaxy S25 Ultra (Android 15 or newer) with an iOS-inspired look: Liquid Glass dock and
 panels, light and dark themes, spring animations, folders, wiggle mode, widgets, app shortcuts and search. No ads, no tracking, no internet permission.
 
+## Versions
+
+- `main`: 0.3, written from scratch. This file describes it.
+- [`lawnchair`](https://github.com/muhammad1502/s25-launcher/tree/lawnchair): 0.4.4, built on Lawnchair, with an app library,
+  search, a control panel and better animations. Its README lists what One UI does not let a launcher do, and why.
+
 ## Install
 
 Build with JDK 21 and the Android SDK (platform 37.2):
