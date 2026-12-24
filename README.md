@@ -33,6 +33,8 @@ Optional, over USB debugging: compile the app fully now instead of letting the p
 - Hold an app: menu, with the shortcuts the app offers. Keep moving: carry it. Drop it on another app: folder.
 - Light and dark follow the phone. In dark mode every app gets a dark icon, made from its own: the plate goes dark and the
   drawing keeps its colors. The phone's own apps get matching icons. Customize > Original Icons turns both off.
+- Icon packs: hold an empty spot, then Customize lists the packs on the phone, such as those made with
+  [Icon Atelier](https://github.com/muhammad1502/icon-atelier-app). Apps a pack does not draw keep the usual icons.
 - Hold an empty spot: edit Home. Customize adds any widget on the phone, or sets the wallpaper of Home, or of Home and
   the lock screen. Drag a widget's corner to resize it.
 

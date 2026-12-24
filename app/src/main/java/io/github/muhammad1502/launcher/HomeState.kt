@@ -128,6 +128,9 @@ class HomeState(
     var typing = false
         private set
     var ownIcons by mutableStateOf(true)
+    /** The icon pack in use, by package, and all there are. */
+    var pack by mutableStateOf<String?>(null)
+    var packs by mutableStateOf(emptyMap<String, String>())
     var picking by mutableStateOf(false)
         private set
     var folderPage = 0

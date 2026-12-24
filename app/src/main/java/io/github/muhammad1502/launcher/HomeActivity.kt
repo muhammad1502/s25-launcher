@@ -99,18 +99,21 @@ class HomeActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 launch { state.wallpaper = withContext(Dispatchers.IO) { loadWallpaper(this@HomeActivity) } }
                 state.ownIcons = prefs.getBoolean("ownIcons", true)
+                state.pack = prefs.getString("pack", null)
                 launch {
-                    snapshotFlow { state.ownIcons }.collect { prefs.edit().putBoolean("ownIcons", it).apply(); reload.trySend(Unit) }
+                    snapshotFlow { state.ownIcons to state.pack }.collect { (own, pack) -> prefs.edit().putBoolean("ownIcons", own).putString("pack", pack).apply(); reload.trySend(Unit) }
                 }
-                var drawn = state.ownIcons to Style.dark
+                var drawn = Triple(state.ownIcons, Style.dark, state.pack)
                 for (request in reload) {
                     val changed = stale.toSet()
                     val newDay = LocalDate.now() != day
                     day = LocalDate.now()
                     stale.clear()
-                    val look = state.ownIcons to resources.configuration.isNightModeActive
-                    val keep = if (look != drawn) emptyMap() else state.apps.filterValues { it.info.componentName.packageName.let { name -> name !in changed && !(newDay && isCalendar(name)) } }
-                    val apps = withContext(Dispatchers.Default) { loadApps(this@HomeActivity, (Style.Icon.value * resources.displayMetrics.density).toInt(), look.first, look.second, keep) }
+                    val look = Triple(state.ownIcons, resources.configuration.isNightModeActive, state.pack)
+                    // A pack that was updated, or removed, changes every icon.
+                    val keep = if (look != drawn || look.third in changed) emptyMap() else state.apps.filterValues { it.info.componentName.packageName.let { name -> name !in changed && !(newDay && isCalendar(name)) } }
+                    state.packs = withContext(Dispatchers.IO) { iconPacks(this@HomeActivity) }
+                    val apps = withContext(Dispatchers.Default) { loadApps(this@HomeActivity, (Style.Icon.value * resources.displayMetrics.density).toInt(), look.first, look.second, look.third?.let { loadIconPack(this@HomeActivity, it) }, keep) }
                     snapshotFlow { state.dragged }.first { it == null } // never move icons under a finger
                     drawn = look
                     if (Style.dark != look.second) { widgets.restyle(); Style.dark = look.second }

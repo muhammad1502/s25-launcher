@@ -160,7 +160,11 @@ fun MenuPanel(state: HomeState, geometry: Geometry, backdrop: Backdrop, pickWall
             add(Action("Add Widget") { state.settlePicker(true) })
             add(Action("Home Wallpaper") { pickWallpaper(false) })
             add(Action("Home and Lock Wallpaper") { pickWallpaper(true) })
-            add(Action(if (state.ownIcons) "Original Icons" else "Matching Icons") { state.ownIcons = !state.ownIcons })
+            // What is in use is not offered. The menu has room for three packs beside the rest.
+            val pack = state.pack?.takeIf { it in state.packs }
+            if (pack != null || !state.ownIcons) add(Action("Matching Icons") { state.pack = null; state.ownIcons = true })
+            if (pack != null || state.ownIcons) add(Action("Original Icons") { state.pack = null; state.ownIcons = false })
+            (state.packs - setOfNotNull(pack)).entries.take(3).forEach { (name, label) -> add(Action("Icons: $label") { state.pack = name }) }
             add(Action("Load Layout") { pickLayout() })
             return@buildList
         }

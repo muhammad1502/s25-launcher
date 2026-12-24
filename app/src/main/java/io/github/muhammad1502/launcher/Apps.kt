@@ -40,9 +40,9 @@ class App(val key: String, val label: String, val info: LauncherActivityInfo, va
 
 /**
  * Every launchable app in every profile (work profile included), sorted by name. Slow: call off the main thread.
- * Apps in [keep] are reused as they are.
+ * Apps in [keep] are reused as they are. What [pack] draws is shown as it is, and the others get the usual icons.
  */
-suspend fun loadApps(context: Context, iconPx: Int, ownIcons: Boolean, dark: Boolean, keep: Map<String, App>): List<App> = coroutineScope {
+suspend fun loadApps(context: Context, iconPx: Int, ownIcons: Boolean, dark: Boolean, pack: IconPack?, keep: Map<String, App>): List<App> = coroutineScope {
     val launcherApps = context.getSystemService(LauncherApps::class.java)
     val users = context.getSystemService(UserManager::class.java)
     launcherApps.profiles
@@ -52,7 +52,7 @@ suspend fun loadApps(context: Context, iconPx: Int, ownIcons: Boolean, dark: Boo
             async {
                 val key = "${info.componentName.flattenToString()}#${users.getSerialNumberForUser(info.user)}"
                 keep[key]?.let { return@async it }
-                val icon = BitmapDrawable(context.resources, maskedIcon(iconPx) { canvas ->
+                val icon = pack?.icon(info.componentName.flattenToString())?.let { BitmapDrawable(context.resources, scaled(it, iconPx)) } ?: BitmapDrawable(context.resources, maskedIcon(iconPx) { canvas ->
                     if (!ownIcons || !drawArtwork(context, info.componentName.packageName, canvas, iconPx, dark)) drawAppIcon(info.getIcon(0), canvas, iconPx, dark && ownIcons)
                 })
                 val badged = context.packageManager.getUserBadgedIcon(icon, info.user) // unchanged for the main profile
@@ -69,12 +69,15 @@ fun categoryName(context: Context, app: App?): String =
 /** Uploads now, off the main thread, instead of during the first frame that shows it. */
 private fun Bitmap.onGpu() = copy(Bitmap.Config.HARDWARE, false) ?: this
 
+private fun scaled(drawable: Drawable, size: Int) = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
+    drawable.setBounds(0, 0, size, size)
+    (drawable as? BitmapDrawable)?.setFilterBitmap(true)
+    drawable.draw(Canvas(it))
+}
+
 private fun draw(drawable: Drawable, size: Int): Bitmap {
     (drawable as? BitmapDrawable)?.bitmap?.let { return it }
-    return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also {
-        drawable.setBounds(0, 0, size, size)
-        drawable.draw(Canvas(it))
-    }
+    return scaled(drawable, size)
 }
 
 private fun iconPath(size: Int): Path =
